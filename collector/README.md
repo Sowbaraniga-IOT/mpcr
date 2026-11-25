@@ -46,6 +46,7 @@ Then point MPCR at it (`backend/.env`): `FANUC_MQTT_HOST=<this PC>` and `FANUC_M
 | `OPCUA_CYCLE_EVENTS`, `OPCUA_BARREL_ZONES`, `OPCUA_MOULD_ZONES` | Per-shot cycle event on or off, and how many temperature zones to take from it |
 | `MQTT_HOST`, `MQTT_PORT`, `MQTT_TOPIC` | Where to publish. The default is its own topic, so the other software reading `factory/euromap77/raw` is not affected |
 | `COLLECTOR_PUBLISH_MS`, `COLLECTOR_KEEPALIVE_SECONDS` | At most one message per machine per second, and every live machine at least once a minute |
+| `COLLECTOR_SNAPSHOT_MINUTE` | Every hour at this minute (55, this PC's clock), every live machine's full state on `<MQTT_TOPIC>/hourly` (QoS 1, with a `snapshot` time). MPCR records it as the coming hour's reading (06:55 → 07:00). `-1` = off |
 
 Every setting can also be given as an environment variable of the same name.
 
@@ -53,6 +54,8 @@ Every setting can also be given as an environment variable of the same name.
 
 - A machine is live while its `MachineConfiguration.UserMachineName` is not empty. Machines without a name are not published.
 - Each session reconnects by itself: after an error (20 s pause), when a health read of the server clock fails, and every `OPCUA_RECONNECT_HOURS` (2 h) as a planned refresh.
+- A tool change (`tool` = `Jobs.ActiveJob.ProductionDatasetName`) is logged at once and published with the next message. MPCR notifies and switches the machine's standards.
+- The hourly snapshot needs the collector PC's clock to be right; MPCR files it by the `snapshot` time, not by when it arrives.
 - If the MQTT broker is away, up to `MQTT_QUEUE` messages are kept and sent when it is back.
 - The gateway limits OPC UA sessions. With 117 machines this collector opens 4. Don't run it next to a second copy of itself, and check the gateway's session limit before running it alongside the plant collector.
 

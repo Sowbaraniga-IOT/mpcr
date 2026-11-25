@@ -35,7 +35,7 @@ export function download(blob, filename) {
 export async function exportExcel(sheet) {
   const { default: ExcelJS } = await import('exceljs')
   const wb = new ExcelJS.Workbook()
-  wb.creator = 'MPCR'
+  wb.creator = 'R-MPCR'
   wb.created = new Date()
 
   const ws = wb.addWorksheet('Parameter log', {
@@ -140,9 +140,9 @@ export async function exportPdf(sheet) {
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(14)
   doc.setTextColor(...rgb(COLORS.accent))
-  doc.text('MPCR', 10, 13)
+  doc.text('R-MPCR', 10, 13)
   doc.setTextColor(...rgb(COLORS.ink))
-  doc.text(pdfText(sheet.title), 30, 13)
+  doc.text(pdfText(sheet.title), 33, 13)
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8)
   doc.setTextColor(...rgb(COLORS.muted))

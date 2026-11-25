@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
 import { Field, Panel, ReadOnlyNote, Toggle } from './ui.jsx'
 import ImportDialog from './ImportDialog.jsx'
+import LogDialog from '../../components/LogDialog.jsx'
 import MachineIllustration from '../../components/MachineIllustration.jsx'
 import { UploadIcon } from '../dashboard/MachineCard.jsx'
-import { readWorkbook } from './excel.js'
-import { MACHINES, MASTER_FIELDS, lineOptions, modelOptions, saveMachine } from '../../store/machines.js'
+import { downloadMachineTemplate, readWorkbook } from './excel.js'
+import { MACHINES, MASTER_FIELDS, deleteMachine, lineOptions, modelOptions, saveMachine } from '../../store/machines.js'
 import { MOLDS, PARTS, partName } from '../../store/catalog.js'
 import { activeVersion, createRecipe, defaultRows, draftVersion, recipeForMachine } from '../../store/recipes.js'
 import { can, canChange } from '../../store/users.js'
@@ -60,7 +61,7 @@ function planMachineImport(rows) {
     return {
       items: [],
       errors: [
-        { line: 1, message: 'No "Machine Code" / "Machine Name" columns. Use the MPCR template, sheet "Machines".' },
+        { line: 1, message: 'No "Machine Code" / "Machine Name" columns. Use the R-MPCR template, sheet "Machines".' },
       ],
     }
 
@@ -116,13 +117,69 @@ function planMachineImport(rows) {
 
 // ---------- Page ----------
 
+function RowIcon({ path, ...props }) {
+  return (
+    <button type="button" className="srow__icon" {...props}>
+      <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" className="icon">
+        <path d={path} />
+      </svg>
+    </button>
+  )
+}
+const PENCIL = 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3'
+const BIN = 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'
+const EYE = 'M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5'
+
+// Asks first; a machine the server won't delete keeps the dialog open with the reason.
+function DeleteDialog({ machine, onDeleted, onClose }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function remove(close) {
+    setBusy(true)
+    setError('')
+    try {
+      await deleteMachine(machine.id)
+      onDeleted(machine)
+      close()
+    } catch (err) {
+      setError(err.message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <LogDialog
+      title={`Delete machine · ${machine.id}`}
+      onClose={onClose}
+      actions={(close) => (
+        <>
+          <button type="button" className="log-dialog__secondary mono" onClick={close}>
+            Cancel
+          </button>
+          <button type="button" className="log-dialog__primary mono" disabled={busy} onClick={() => remove(close)}>
+            {busy ? 'Deleting…' : 'Delete machine'}
+          </button>
+        </>
+      )}
+    >
+      <p className="log-dialog__hint">
+        Delete <strong>{machine.id} · {machine.name}</strong> and its photo? This can’t be undone. A machine that has
+        parameter logs can’t be deleted; switch Active off instead.
+      </p>
+      {error && <p className="snotice snotice--bad">{error}</p>}
+    </LogDialog>
+  )
+}
+
 export default function MachineMaster({ user, canEdit, onChange, onOpenRecipe, onEditImage, imageFor }) {
   const [, setVersion] = useState(0)
   const refresh = () => setVersion((v) => v + 1)
   const [query, setQuery] = useState('')
-  const [editing, setEditing] = useState(() => ({ ...MACHINES[0], isNew: false }))
+  const [editing, setEditing] = useState(null) // the machine in the panel; null = panel hidden
   const [errors, setErrors] = useState({})
   const [saved, setSaved] = useState('')
+  const [deleting, setDeleting] = useState(null)
   const [importing, setImporting] = useState(null)
   const [importError, setImportError] = useState('')
   const fileInput = useRef(null)
@@ -132,7 +189,7 @@ export default function MachineMaster({ user, canEdit, onChange, onOpenRecipe, o
     (m) => !q || `${m.id} ${m.name} ${m.model} ${m.mold} ${m.partNo} ${m.line}`.toLowerCase().includes(q),
   )
   const set = (key) => (value) => setEditing((e) => ({ ...e, [key]: value }))
-  const live = MACHINES.find((m) => m.id === editing.id && !editing.isNew)
+  const live = editing && !editing.isNew ? MACHINES.find((m) => m.id === editing.id) : undefined
 
   function select(machine) {
     setEditing({ ...machine, isNew: false })
@@ -140,8 +197,20 @@ export default function MachineMaster({ user, canEdit, onChange, onOpenRecipe, o
     setSaved('')
   }
 
+  function closePanel() {
+    setEditing(null)
+    setErrors({})
+  }
+
+  function handleDeleted(machine) {
+    if (editing?.id === machine.id) closePanel()
+    setSaved(`${machine.id} deleted.`)
+    onChange()
+    refresh()
+  }
+
   function addMachine() {
-    const last = MACHINES[MACHINES.length - 1].id.match(/^(.*?)(\d+)$/)
+    const last = MACHINES[MACHINES.length - 1]?.id.match(/^(.*?)(\d+)$/)
     setEditing({
       ...empty(),
       id: last ? `${last[1]}${Number(last[2]) + 1}` : '',
@@ -188,7 +257,7 @@ export default function MachineMaster({ user, canEdit, onChange, onOpenRecipe, o
             .join(', ') || 'no changes'
         }`
     logChange(user, 'Machine master', what)
-    setEditing({ ...MACHINES.find((m) => m.id === fields.id), isNew: false })
+    closePanel()
     setSaved(`${fields.id} saved.`)
     onChange()
     refresh()
@@ -197,7 +266,7 @@ export default function MachineMaster({ user, canEdit, onChange, onOpenRecipe, o
   function toggleActive(machine, active) {
     saveMachine({ ...machine, active })
     logChange(user, 'Machine master', `${machine.id} ${active ? 'activated' : 'deactivated'}`)
-    if (editing.id === machine.id) setEditing((e) => ({ ...e, active }))
+    if (editing?.id === machine.id) setEditing((e) => ({ ...e, active }))
     onChange()
     refresh()
   }
@@ -237,13 +306,13 @@ export default function MachineMaster({ user, canEdit, onChange, onOpenRecipe, o
   }
 
   // The recipe (Parameter Master) that gives this machine its standards.
-  const combo = { id: editing.id, partNo: editing.partNo, mold: editing.mold }
-  const recipe = editing.id ? recipeForMachine(combo) : null
+  const combo = { id: editing?.id, partNo: editing?.partNo, mold: editing?.mold }
+  const recipe = editing?.id ? recipeForMachine(combo) : null
   const active = activeVersion(recipe)
   const draft = draftVersion(recipe)
   const image = live ? imageFor(live) : null
   const allowedMolds = MOLDS.filter(
-    (m) => !m.machines?.length || m.machines.includes(editing.id) || m.no === editing.mold,
+    (m) => !m.machines?.length || m.machines.includes(editing?.id) || m.no === editing?.mold,
   )
 
   function createRecipeHere() {
@@ -262,7 +331,7 @@ export default function MachineMaster({ user, canEdit, onChange, onOpenRecipe, o
   }
 
   return (
-    <div className="spage">
+    <div className={`spage ${editing ? '' : 'spage--wide'}`}>
       <div className="spage__main">
         <header className="shead">
           <div>
@@ -271,6 +340,14 @@ export default function MachineMaster({ user, canEdit, onChange, onOpenRecipe, o
           </div>
           {canEdit && (
             <div className="shead__actions">
+              <button
+                type="button"
+                className="sbtn"
+                title="Empty Excel file with the columns Import Excel reads"
+                onClick={() => downloadMachineTemplate().catch((err) => setImportError(err.message))}
+              >
+                ⭳ Template .xlsx
+              </button>
               <button type="button" className="sbtn" onClick={() => fileInput.current.click()}>
                 ⭱ Import Excel
               </button>
@@ -293,6 +370,7 @@ export default function MachineMaster({ user, canEdit, onChange, onOpenRecipe, o
         </header>
         {!canEdit && <ReadOnlyNote>Only an admin can change machines. You can look, not edit.</ReadOnlyNote>}
         {importError && <p className="snotice snotice--bad">{importError}</p>}
+        {saved && <p className="snotice snotice--ok">{saved}</p>}
 
         <input
           type="search"
@@ -315,6 +393,7 @@ export default function MachineMaster({ user, canEdit, onChange, onOpenRecipe, o
                 <th>Mold</th>
                 <th>Recipe</th>
                 <th>Active</th>
+                <th className="srow__actions">{canEdit ? 'Edit / Delete' : 'View'}</th>
               </tr>
             </thead>
             <tbody>
@@ -324,10 +403,9 @@ export default function MachineMaster({ user, canEdit, onChange, onOpenRecipe, o
                 return (
                   <tr
                     key={m.id}
-                    className={m.id === editing.id && !editing.isNew ? 'is-selected' : undefined}
-                    onClick={() => select(m)}
+                    className={live?.id === m.id ? 'is-selected' : undefined}
                   >
-                    <td className={`mono ${m.id === editing.id ? 'stable__accent' : ''}`}>{m.id}</td>
+                    <td className={`mono ${live?.id === m.id ? 'stable__accent' : ''}`}>{m.id}</td>
                     <td className="stable__strong">{m.name}</td>
                     <td className="mono">{shortModel(m.model)}</td>
                     <td className="num mono">{m.clamp} t</td>
@@ -343,12 +421,32 @@ export default function MachineMaster({ user, canEdit, onChange, onOpenRecipe, o
                     <td className="mono">
                       {v ? `${r.id} v${v.v}` : <span className="stable__warn">{r ? 'Draft only' : 'None'}</span>}
                     </td>
-                    <td onClick={(e) => e.stopPropagation()}>
+                    <td>
                       <Toggle
                         checked={m.active !== false}
                         disabled={!canEdit}
                         onChange={(val) => toggleActive(m, val)}
                       />
+                    </td>
+                    <td className="srow__actions">
+                      <RowIcon
+                        path={canEdit ? PENCIL : EYE}
+                        title={canEdit ? 'Edit' : 'View'}
+                        aria-label={`${canEdit ? 'Edit' : 'View'} ${m.id}`}
+                        onClick={() => select(m)}
+                      />
+                      {canEdit && (
+                        <RowIcon
+                          path={BIN}
+                          title="Delete"
+                          aria-label={`Delete ${m.id}`}
+                          onClick={() => {
+                            closePanel()
+                            setSaved('')
+                            setDeleting(m)
+                          }}
+                        />
+                      )}
                     </td>
                   </tr>
                 )
@@ -358,12 +456,13 @@ export default function MachineMaster({ user, canEdit, onChange, onOpenRecipe, o
         </div>
       </div>
 
-      <Panel
-        title={editing.isNew ? 'Add machine' : `Edit machine · ${editing.id}`}
+      {editing && <Panel
+        title={editing.isNew ? 'Add machine' : `${canEdit ? 'Edit machine' : 'Machine'} · ${editing.id}`}
+        onClose={closePanel}
         footer={
           canEdit && (
             <>
-              <button type="button" className="sbtn" onClick={() => select(live ?? MACHINES[0])}>
+              <button type="button" className="sbtn" onClick={closePanel}>
                 Cancel
               </button>
               <button type="button" className="sbtn sbtn--primary" onClick={handleSave}>
@@ -568,8 +667,9 @@ export default function MachineMaster({ user, canEdit, onChange, onOpenRecipe, o
             </>
           )}
         </div>
-        {saved && <p className="snotice snotice--ok">{saved}</p>}
-      </Panel>
+      </Panel>}
+
+      {deleting && <DeleteDialog machine={deleting} onDeleted={handleDeleted} onClose={() => setDeleting(null)} />}
 
       {importing && (
         <ImportDialog

@@ -1,4 +1,5 @@
 .brand__logo {
+  white-space: nowrap;
   margin: 0;
   font-size: clamp(64px, calc(var(--app-w) * 0.08), 128px);
   font-weight: 900;

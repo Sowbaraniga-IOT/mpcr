@@ -9,6 +9,7 @@ import argparse
 import asyncio
 import logging
 import sys
+from datetime import datetime, timedelta
 
 from . import NAME, VERSION, config
 from .opcua_source import Session, groups, probe
@@ -24,6 +25,29 @@ async def report(stats, publisher, sessions, every=60):
         log.info('%s/%s sessions connected · %s machines live · %s messages published · %s cycle events', stats['sessions'], len(sessions), live, publisher.sent, stats['events'])
 
 
+def next_snapshot(now, minute):
+    """The next time at `minute` past the hour, strictly after `now`."""
+    at = now.replace(minute=minute, second=0, microsecond=0)
+    return at if at > now else at + timedelta(hours=1)
+
+
+async def snapshots(cfg, publisher, sessions):
+    """Every hour at cfg.snapshot_minute: every live machine's full state on <topic>/hourly (QoS 1),
+    which MPCR writes into the coming reading slot of the parameter sheet (06:55 → 07:00)."""
+    if cfg.snapshot_minute < 0:
+        return
+    log.info('Hourly snapshot at minute %02d on "%s"', cfg.snapshot_minute, cfg.snapshot_topic)
+    while True:
+        now = datetime.now().astimezone()
+        at = next_snapshot(now, cfg.snapshot_minute)
+        await asyncio.sleep((at - now).total_seconds())
+        messages = [m for s in sessions for m in s.snapshot(at)]
+        for m in messages:
+            publisher.publish(m, topic=cfg.snapshot_topic, qos=1)
+        log.info('Hourly snapshot %s: %s machines published', at.strftime('%H:%M'), len(messages))
+        await asyncio.sleep(1)  # never twice for the same minute
+
+
 async def run(cfg, dry_run):
     publisher = ConsolePublisher() if dry_run else MqttPublisher(cfg)
     publisher.start()
@@ -32,7 +56,7 @@ async def run(cfg, dry_run):
     sessions = [Session(i, g, cfg, publisher.publish, stats) for i, g in enumerate(groups(nodes, cfg.machines_per_session), start=1)]
     log.info('%s %s: %s machines in %s session(s) of up to %s', NAME, VERSION, len(nodes), len(sessions), cfg.machines_per_session)
     try:
-        await asyncio.gather(report(stats, publisher, sessions), *(s.run() for s in sessions))
+        await asyncio.gather(report(stats, publisher, sessions), snapshots(cfg, publisher, sessions), *(s.run() for s in sessions))
     finally:
         publisher.stop()
 

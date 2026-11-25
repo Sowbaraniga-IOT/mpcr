@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import MachineIllustration from '../../components/MachineIllustration.jsx'
 import StatusBadge from '../../components/StatusBadge.jsx'
 import { PARAMETERS, formatValue } from '../../store/machines.js'
 import { ALERT_LEVELS, alertLabel } from '../../store/parameterLog.js'
+import LiveDeviations from './LiveDeviations.jsx'
 import './MachineCard.css'
 
 export function UploadIcon({ size = 18 }) {
@@ -13,7 +14,13 @@ export function UploadIcon({ size = 18 }) {
   )
 }
 
-// `image` is 'default' (the drawing), { src, fit } (an uploaded photo) or null (none yet).
+const TOOL_NEW_MS = 60 * 60 * 1000 // a tool change is highlighted for an hour
+
+const clockOf = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—')
+const toolIsNew = (iso) => Boolean(iso) && Date.now() - new Date(iso).getTime() < TOOL_NEW_MS
+const toolTitle = (m) => `Active tool (production dataset) reported by the machine${m.toolChangedAt ? ` · changed ${clockOf(m.toolChangedAt)}` : ''}`
+
+// `image` is 'default' (the stock FANUC picture), { src, fit } (an uploaded photo) or null (none yet).
 // Picking or dropping a file doesn't happen here: `onEditImage` opens the image dialog.
 // Without `onEditImage` (the user may not change machine photos) the card shows the picture only.
 // `alert` (admins only) is today's deviation state from the parameter log; it makes the card blink or glow.
@@ -28,6 +35,10 @@ export default function MachineCard({
   onOpenLog,
 }) {
   const [dragging, setDragging] = useState(false)
+  const [peek, setPeek] = useState(false) // the live deviations panel, while the card is hovered
+  const cardRef = useRef(null)
+  const closePeek = useCallback(() => setPeek(false), [])
+  const liveCount = machine.liveAlerts?.length ?? 0
 
   // Image controls sit inside the clickable card, so they stop the click from opening the log.
   const openDialog = (e) => {
@@ -53,6 +64,9 @@ export default function MachineCard({
 
   return (
     <article
+      ref={cardRef}
+      onMouseEnter={() => setPeek(true)}
+      onMouseLeave={closePeek}
       className={`mcard mcard--${status} ${selected ? 'is-selected' : ''} ${alert?.level ? `has-alert has-alert--${alert.level}` : ''}`}
       onClick={() => onSelect(machine.id)}
     >
@@ -112,7 +126,27 @@ export default function MachineCard({
         </div>
         <p className="mcard__meta mono">
           {machine.id} · {machine.mold}
+          {machine.tool && (
+            <span className={`mcard__tool ${toolIsNew(machine.toolChangedAt) ? 'is-new' : ''}`} title={toolTitle(machine)}>
+              Tool {machine.tool}
+            </span>
+          )}
         </p>
+
+        {/* Always one line, so every card is the same size; the list itself opens beside the card. */}
+        <button
+          type="button"
+          className={`mcard__live mono ${liveCount ? 'is-out' : ''}`}
+          disabled={!liveCount}
+          onFocus={() => setPeek(true)}
+          onBlur={closePeek}
+          onClick={(e) => {
+            e.stopPropagation()
+            setPeek(true) // touch screens have no hover
+          }}
+        >
+          {liveCount ? `${liveCount} out of limits now` : 'No live deviations'}
+        </button>
 
         <dl className="mcard__stats">
           {PARAMETERS.map((p) => (
@@ -162,6 +196,7 @@ export default function MachineCard({
           Parameter log →
         </button>
       </div>
+      {peek && liveCount > 0 && <LiveDeviations machine={machine} cardRef={cardRef} onClose={closePeek} />}
     </article>
   )
 }

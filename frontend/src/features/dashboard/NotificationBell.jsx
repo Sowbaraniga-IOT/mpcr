@@ -16,6 +16,10 @@ function headline(n) {
       return `Rejected by ${who}${n.note ? `: “${n.note}”` : ''} · the operator must edit the reason`
     case 'approved':
       return `Final approval by ${who} · deviation closed`
+    case 'tool':
+      return `Tool changed${n.note ? ` · ${n.note}` : ''}`
+    case 'live':
+      return 'Out of limits on the running machine · live monitoring'
     default:
       return ''
   }
@@ -82,7 +86,7 @@ export default function NotificationBell({ user, onOpenLog, onShowHere }) {
     fresh.forEach((n) => seen.current.add(n.id))
     if (fresh.length) {
       const n = fresh[0]
-      setToast({ tone: TYPES[n.type].tone, title: `${n.machineId} · ${n.param}`, text: headline(n), id: n.id, machineId: n.machineId })
+      setToast({ tone: TYPES[n.type]?.tone ?? 'yellow', title: `${n.machineId} · ${n.param}`, text: headline(n), id: n.id, machineId: n.machineId })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the list changes
   }, [list])
@@ -171,7 +175,7 @@ export default function NotificationBell({ user, onOpenLog, onShowHere }) {
                 <li key={n.id}>
                   <button
                     type="button"
-                    className={`nitem nitem--${TYPES[n.type].tone} ${n.unread ? 'is-unread' : ''}`}
+                    className={`nitem nitem--${TYPES[n.type]?.tone ?? 'yellow'}${n.unread ? 'is-unread' : ''}`}
                     onClick={() => openItem(n)}
                   >
                     <span className="nitem__dot" aria-hidden="true" />

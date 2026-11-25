@@ -1,6 +1,9 @@
 .pagination {
   display: inline-flex;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  box-shadow: var(--shadow-1);
 }
 
 .pagination button {
@@ -9,11 +12,11 @@
   border: 0;
   background: var(--card);
   color: var(--ink);
-  font: 500 14px var(--font-mono);
+  font: 500 14px var(--font-sans);
   cursor: pointer;
 }
 .pagination > * + * {
-  border-left: 1px solid var(--ink);
+  border-left: 1px solid var(--line);
 }
 .pagination button:hover:not(:disabled) {
   color: var(--accent);

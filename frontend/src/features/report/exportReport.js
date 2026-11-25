@@ -42,7 +42,7 @@ function visibleColumns(values) {
 export async function exportReportExcel(report, meta) {
   const { default: ExcelJS } = await import('exceljs')
   const wb = new ExcelJS.Workbook()
-  wb.creator = 'MPCR'
+  wb.creator = 'R-MPCR'
   wb.created = new Date()
   const fill = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } })
   const border = { style: 'thin', color: { argb: COLORS.rule } }
@@ -116,9 +116,9 @@ export async function exportReportPdf(report, meta) {
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(14)
   doc.setTextColor(...rgb(COLORS.accent))
-  doc.text('MPCR', 10, 13)
+  doc.text('R-MPCR', 10, 13)
   doc.setTextColor(...rgb(COLORS.ink))
-  doc.text(pdfText(meta.title), 30, 13)
+  doc.text(pdfText(meta.title), 33, 13)
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8)
   doc.setTextColor(...rgb(COLORS.muted))

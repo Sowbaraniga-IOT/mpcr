@@ -55,7 +55,7 @@
 }
 .dashboard__footer p {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -72,7 +72,7 @@
 }
 .dashboard__empty p {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--accent);
 }
 .dashboard__empty h2 {

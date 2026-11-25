@@ -1,5 +1,5 @@
 """Shift, recipe, machine, mold/part masters and machine photos."""
-from ..models import Machine, Role, Shift
+from ..models import AuditEntry, Machine, ParameterLog, Role, Shift
 from .base import PlantTestCase
 
 
@@ -90,6 +90,23 @@ class MastersTests(PlantTestCase):
         self.assertEqual((r.json()['status'], r.json()['lastLog']), ('off', '—'))
         self.assertEqual(admin.post('/api/machines/', new, format='json').status_code, 409)
         self.assertEqual(Machine.objects.last().id, 'J10-73')
+
+    def test_delete_machine(self):
+        admin = self.client_for('admin')
+        self.assertEqual(self.client_for('viewer').delete('/api/machines/J10-26/').status_code, 403)
+        self.assertEqual(admin.delete('/api/machines/J10-26/').status_code, 200)
+        self.assertFalse(Machine.objects.filter(id='J10-26').exists())
+        self.assertTrue(AuditEntry.objects.filter(text__startswith='Deleted machine J10-26').exists())
+        self.assertEqual(admin.delete('/api/machines/J10-26/').status_code, 404)
+        self.assertEqual(admin.get('/api/bootstrap/').status_code, 200)
+
+    def test_machine_with_logs_is_not_deleted(self):
+        self.record(self.client_for('operator'), 12, nozzle=255)
+        r = self.client_for('admin').delete('/api/machines/J10-25/')
+        self.assertEqual(r.status_code, 409)
+        self.assertIn('parameter logs', r.json()['detail'])
+        self.assertTrue(Machine.objects.filter(id='J10-25').exists())
+        self.assertTrue(ParameterLog.objects.filter(machine_id='J10-25').exists())
 
     # ---------- Mold and part must be in the masters (QA DB-05) ----------
 

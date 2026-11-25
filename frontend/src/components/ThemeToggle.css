@@ -7,7 +7,7 @@
 .theme-toggle__btn {
   border: 0;
   padding: 9px 16px;
-  font-size: 11px;
+  font-size: 12.5px;
   background: var(--card);
   color: var(--ink);
   cursor: pointer;

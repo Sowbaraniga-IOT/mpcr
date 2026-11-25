@@ -165,7 +165,7 @@ export default function Report({ user, openRequest, onOpenLog }) {
   const exportMeta = () => {
     const f = applied.filters
     return {
-      filename: `MPCR_report_${f.from}_to_${f.to}`,
+      filename: `R-MPCR_report_${f.from}_to_${f.to}`,
       title: 'Report · Standard vs actual',
       filters: describeFilters(f),
       stats: [

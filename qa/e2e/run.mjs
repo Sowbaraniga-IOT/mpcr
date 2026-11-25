@@ -75,7 +75,7 @@ async function setUp() {
   fs.rmSync(OUT, { recursive: true, force: true })
   fs.mkdirSync(DOWNLOADS, { recursive: true })
   console.log('• Building the frontend')
-  execSync('npx vite build', { cwd: FRONTEND, stdio: 'ignore' })
+  execSync('npx vite build', { cwd: FRONTEND, stdio: 'ignore', env: { ...process.env, VITE_API_URL: '/api' } })
   console.log('• Creating the test database', path.relative(ROOT, DB))
   run(PY, ['manage.py', 'migrate', '-v', '0'])
   run(PY, ['manage.py', 'seed'])
@@ -144,7 +144,7 @@ const CASES = [
     const t0 = Date.now()
     await guest.goto(BASE)
     await guest.waitFor(`document.querySelector('.card')`)
-    expect((await guest.eval('document.title')) === 'MPCR · Sign in', 'title')
+    expect((await guest.eval('document.title')) === 'R-MPCR · Sign in', 'title')
     expect(guest.errors.length === 0, `errors: ${guest.errors}`)
     return `form after ${Date.now() - t0} ms`
   }],
@@ -264,7 +264,7 @@ const CASES = [
     await sleep(500)
     if (await operator.eval(`!!document.querySelector('.log-dialog__primary')`)) await operator.click('.log-dialog__primary') // confirm values off limits
     await operator.click('.plog__tabs button', '24H') // the due hour may belong to the next shift
-    await operator.waitFor(`[...document.querySelectorAll('.dev-card')].some((c) => c.innerText.includes('OPEN'))`, 10000)
+    await operator.waitFor(`[...document.querySelectorAll('.dev-card')].some((c) => c.innerText.toUpperCase().includes('OPEN'))`, 10000)
     const row = db(`from plant.models import Deviation, Notification\nd = Deviation.objects.get(log__machine_id='J10-25', key='nozzle')\nprint(json.dumps({'hour': d.hour, 'value': d.value, 'status': d.status, 'notified': Notification.objects.filter(type='detected', dev_id=d.dev_id).count()}))`)
     expect(row.status === 'open' && row.value === 270 && row.notified === 1, JSON.stringify(row))
     ctx.devHour = row.hour
@@ -328,7 +328,7 @@ const CASES = [
     await signIn(admin, 'admin')
     await admin.goto(`${BASE}#/settings/machines`)
     await admin.waitFor(`[...document.querySelectorAll('.stable tr')].some((r) => r.innerText.includes('J10-30'))`)
-    await admin.eval(`[...document.querySelectorAll('.stable tbody tr')].find((r) => r.innerText.includes('J10-30')).click()`)
+    await admin.eval(`document.querySelector('[aria-label="Edit J10-30"]').click()`)
     await admin.waitFor(`${field('Machine code')}?.value === 'J10-30'`)
     await typeField(admin, 'Name', 'FANUC Machine 6 (E2E)')
     await admin.click('button', 'Save machine')

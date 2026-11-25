@@ -1,4 +1,26 @@
 /* ---------- Machine master ---------- */
+.stable tbody tr:has(.srow__icon) {
+  cursor: default; /* the icons open a machine, not the row */
+}
+.stable .srow__actions {
+  text-align: center;
+}
+.srow__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.srow__icon:hover,
+.srow__icon:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
 .ssearch {
   max-width: 460px;
   font-family: var(--font-sans);
@@ -15,7 +37,7 @@
   font-weight: 600;
 }
 .sfield__label {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 .smachine__media {
@@ -41,7 +63,7 @@
   background: var(--well);
 }
 .smachine__std > .mono {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 .smachine__std strong {
@@ -107,7 +129,7 @@
 }
 .sparams__filters .sinput {
   height: 38px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
 }
 .sparams__cards {
@@ -145,7 +167,7 @@
 }
 .srecipe__id {
   color: var(--accent);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
 }
 .srecipe__combo {
@@ -178,7 +200,7 @@
   display: grid;
   grid-template-columns: 0.8fr 1.2fr 0.8fr 0.8fr;
   gap: 14px;
-  font-size: 11px;
+  font-size: 12.5px;
 }
 .smatch__row span {
   position: relative;
@@ -216,7 +238,7 @@
 }
 .smatch__legend {
   margin: 8px 16px 4px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 .smatch__text {
@@ -273,7 +295,7 @@
   padding: 5px 10px;
   background: var(--well);
   color: var(--accent);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
 }
 .sparams__table tr.is-off > td {
@@ -313,12 +335,12 @@
   border: 1px solid var(--rule);
   background: transparent;
   color: var(--ink);
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 700;
 }
 .sparams__footer {
   margin: 0;
-  font-size: 11px;
+  font-size: 12.5px;
   color: var(--muted);
   text-transform: none;
 }
@@ -364,7 +386,7 @@
   text-align: left;
 }
 .sperm thead th {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--muted);
 }
@@ -405,7 +427,7 @@
   gap: 4px;
   padding: 3px 6px;
   border: 1px solid var(--rule);
-  font: 500 11px var(--font-mono);
+  font: 500 12.5px var(--font-mono);
   cursor: pointer;
 }
 .saccess label:has(input:checked) {
@@ -505,7 +527,7 @@
   justify-content: space-between;
   gap: 10px;
   padding: 4px 0 4px 8px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .sstages__item.is-changed {
   box-shadow: inset 4px 0 var(--idle);

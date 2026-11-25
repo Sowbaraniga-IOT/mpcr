@@ -75,7 +75,7 @@ export default function LoginCard({ onLogin, onBusy, notice }) {
       <div className="card__body">
         <form onSubmit={handleSubmit} noValidate>
           <h2 className="card__heading">Sign in to the floor.</h2>
-          <p className="card__sub">Use your operator ID or company email.</p>
+          <p className="card__sub">Use your operator ID or admin ID.</p>
 
           {/* Field 01 */}
           <div className={`field ${errors.operatorId ? 'field--error' : ''}`}>
@@ -103,7 +103,7 @@ export default function LoginCard({ onLogin, onBusy, notice }) {
           {/* Field 02 */}
           <div className={`field ${errors.accessCode ? 'field--error' : ''}`}>
             <label htmlFor={codeField} className="field__label mono">
-              02 — Access code
+              02 — Password
             </label>
             <div className="field__row">
               <input
@@ -145,7 +145,7 @@ export default function LoginCard({ onLogin, onBusy, notice }) {
               aria-expanded={help === 'reset'}
               onClick={() => setHelp(help === 'reset' ? null : 'reset')}
             >
-              Reset access code →
+              Reset Password →
             </button>
           </div>
 
@@ -191,7 +191,7 @@ export default function LoginCard({ onLogin, onBusy, notice }) {
         </form>
 
         <p className="card__copy mono">
-          © {new Date().getFullYear()} robis · MPCR v{__APP_VERSION__}
+          © {new Date().getFullYear()} robis · R-MPCR v{__APP_VERSION__}
         </p>
       </div>
 

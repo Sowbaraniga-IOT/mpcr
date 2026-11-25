@@ -1,9 +1,11 @@
 """Unit tests that need no gateway or broker:  .venv\\Scripts\\python -m unittest discover tests"""
 import unittest
+from datetime import datetime, timedelta, timezone
 
 from asyncua import ua
 
 from mpcr_collector import config
+from mpcr_collector.__main__ import next_snapshot
 from mpcr_collector.nodes import EVENT, VARIABLES, cycle_event_fields
 from mpcr_collector.opcua_source import Session, build_cycle_filter, child_key, groups, jsonable, machine_of
 
@@ -82,6 +84,37 @@ class SessionTests(unittest.TestCase):
         nid = ua.NodeId(f'{m}.FANUCMoldingParameters.InjectionParameters.Step.Step_1.Velocity', 6)
         self.assertEqual(child_key(m, nid, 'x', 'Velocity'), 'FANUCMoldingParameters.InjectionParameters.Step.Step_1.Velocity')
         self.assertEqual(child_key(m, ua.NodeId(4711, 6), 'FANUCMoldingParameters.InjectionParameters.Step', 'Step_1'), 'FANUCMoldingParameters.InjectionParameters.Step.Step_1')
+
+
+
+class SnapshotTests(unittest.TestCase):
+    def setUp(self):
+        cfg = config.Config()
+        self.s = Session(1, ['IMM_FANUC_ROBOSHOT0005', 'IMM_FANUC_ROBOSHOT0006'], cfg, lambda m: None, {'events': 0, 'sessions': 0})
+
+    def test_the_next_snapshot_is_at_minute_55(self):
+        tz = timezone(timedelta(hours=5, minutes=30))
+        self.assertEqual(next_snapshot(datetime(2026, 11, 23, 6, 10, tzinfo=tz), 55), datetime(2026, 11, 23, 6, 55, tzinfo=tz))
+        self.assertEqual(next_snapshot(datetime(2026, 11, 23, 6, 55, tzinfo=tz), 55), datetime(2026, 11, 23, 7, 55, tzinfo=tz))
+        self.assertEqual(next_snapshot(datetime(2026, 11, 23, 23, 58, tzinfo=tz), 55), datetime(2026, 11, 24, 0, 55, tzinfo=tz))
+
+    def test_a_snapshot_has_every_live_machine_with_its_full_state(self):
+        self.s.update('IMM_FANUC_ROBOSHOT0005', {'machinename': 'J1030', 'tool': 'T-100', 'cycletime': 25.0})
+        self.s.update('IMM_FANUC_ROBOSHOT0006', {'cycletime': 1.0})  # no name: inactive
+        at = datetime(2026, 11, 23, 6, 55, tzinfo=timezone.utc)
+        out = self.s.snapshot(at)
+        self.assertEqual([(m['machine'], m['snapshot']) for m in out], [('J1030', '2026-11-23T06:55:00+00:00')])
+        self.assertEqual(out[0]['data'], {'machinename': 'J1030', 'tool': 'T-100', 'cycletime': 25.0})
+
+    def test_the_snapshot_minute_setting(self):
+        import os
+        from unittest import mock
+
+        with mock.patch.dict(os.environ, {'COLLECTOR_SNAPSHOT_MINUTE': '-1'}):
+            self.assertEqual(config.load('none.env')[0].snapshot_minute, -1)
+        with mock.patch.dict(os.environ, {'COLLECTOR_SNAPSHOT_MINUTE': '60'}), self.assertRaises(ValueError):
+            config.load('none.env')
+        self.assertEqual(config.Config().snapshot_topic, 'mpcr/euromap77/mpcr/hourly')
 
 
 if __name__ == '__main__':

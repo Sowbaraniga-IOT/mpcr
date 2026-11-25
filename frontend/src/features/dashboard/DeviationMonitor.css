@@ -10,12 +10,12 @@
 }
 .dmon__title h2 {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
 }
 .dmon__title p {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -59,11 +59,11 @@
 .dmon__text {
   display: flex;
   flex-direction: column;
-  font-size: 11px;
+  font-size: 12.5px;
   color: var(--muted);
 }
 .dmon__text .mono {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--ink);
 }
@@ -90,7 +90,7 @@
 
 .dmon__clear {
   margin: 0 0 0 auto;
-  font-size: 11px;
+  font-size: 12.5px;
   color: var(--run);
   font-weight: 700;
 }

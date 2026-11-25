@@ -16,6 +16,9 @@ export const TYPES = {
   l1: { tone: 'yellow', label: 'Level 1 approved' },
   rejected: { tone: 'red', label: 'Rejected' },
   approved: { tone: 'green', label: 'Closed' },
+  // From the OPC UA collector, continuously: they inform, nobody has to act on them here.
+  tool: { tone: 'yellow', label: 'Tool change' },
+  live: { tone: 'red', label: 'Live limit' },
 }
 
 const LIST = []

@@ -46,7 +46,7 @@ async function request(method, path, body) {
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    throw new ApiError('The MPCR server can’t be reached. Check the network and that the backend is running.', 0)
+    throw new ApiError('The R-MPCR server can’t be reached. Check the network and that the backend is running.', 0)
   }
   const data = res.status === 204 ? null : await res.json().catch(() => null)
   if (res.ok) return data
@@ -59,6 +59,7 @@ export const api = {
   get: (path) => request('GET', path),
   post: (path, body = {}) => request('POST', path, body),
   put: (path, body = {}) => request('PUT', path, body),
+  delete: (path) => request('DELETE', path),
 }
 
 // For saves made in the background (the screen already shows the change): a failure is

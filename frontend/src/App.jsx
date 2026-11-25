@@ -66,7 +66,7 @@ export default function App() {
   }, [theme])
 
   useEffect(() => {
-    document.title = user ? 'MPCR · Dashboard' : 'MPCR · Sign in'
+    document.title = user ? 'R-MPCR · Dashboard' : 'R-MPCR · Sign in'
   }, [user])
 
   // The open page lives in the URL hash (#/log/J10-25, #/settings/users …). Signing in or out
@@ -204,7 +204,7 @@ export default function App() {
           <Brand />
           <MachineDrawing running={signingIn} />
           <p className="layout__footer mono">
-            © {new Date().getFullYear()} robis · MPCR v{__APP_VERSION__}
+            © {new Date().getFullYear()} robis · R-MPCR v{__APP_VERSION__}
           </p>
         </section>
 

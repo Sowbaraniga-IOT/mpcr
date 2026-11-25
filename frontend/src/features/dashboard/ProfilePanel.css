@@ -17,7 +17,7 @@
   padding: 12px 24px;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
 }
 .profile__live {
@@ -70,7 +70,7 @@
   display: inline-block;
   padding: 4px 10px;
   border: 1.5px solid var(--ink);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -97,7 +97,7 @@
 }
 .profile__details dt {
   margin-bottom: 8px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
 }
 .profile__details dd {
@@ -117,7 +117,7 @@
   display: flex;
   justify-content: space-between;
   margin: 0 0 10px;
-  font-size: 11px;
+  font-size: 12.5px;
   color: var(--muted);
 }
 .profile__track {
@@ -206,7 +206,7 @@
   gap: 12px;
   padding: 14px 24px;
   border-top: 1px solid var(--rule);
-  font-size: 11px;
+  font-size: 12.5px;
   color: var(--muted);
 }
 .profile__size-options {
@@ -218,7 +218,7 @@
   background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
 }

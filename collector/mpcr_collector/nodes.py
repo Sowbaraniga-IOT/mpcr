@@ -18,7 +18,7 @@ VARIABLES = {
     'machinename': 'MachineConfiguration.UserMachineName',
     'tool': 'Jobs.ActiveJob.ProductionDatasetName',
     'Part_Number': 'Jobs.ActiveJob.ProductName',
-    #'operating_status': 'MachineStatus.MachineMode',
+    'operating_status': 'MachineStatus.MachineMode',  # MPCR's run / idle status; the hourly reading is only recorded while running
     #'present': 'MachineStatus.IsPresent',
     #'cavity': 'Jobs.ActiveJob.NumCavities',
     #'jobcyclecounter': 'Jobs.ActiveJobValues.JobCycleCounter',
@@ -97,6 +97,7 @@ BROWSE_LIMIT = 400  # variables per root and machine, at most
 # ] + [f'PowerUnits.PowerUnit_{_n}.{_v}' for _n in range(1, 8) for _v in ('IsPresent', 'Id', 'PowerOn')]:
 #     VARIABLES[_path] = _path
 NAME_KEY = 'machinename'
+TOOL_KEY = 'tool'  # a change of the active production dataset (the tool / condition file) is logged at once
 
 
 def setpoint_variables(barrel_zones):

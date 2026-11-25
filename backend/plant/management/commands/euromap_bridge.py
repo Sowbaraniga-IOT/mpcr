@@ -6,8 +6,13 @@
     python manage.py euromap_bridge --no-auto-log          # live values only, don't fill the parameter sheet
 
 The collector (OPC UA → MQTT) owns the connection to the FANUC gateway; this only subscribes.
-For machines whose data source is "Auto (OPC UA)" it also records each reading time of the
-parameter sheet from the collector's values (FANUC_AUTO_LOG=0 in .env switches that off).
+Every message is checked continuously: a tool change is notified (and the tool's standards
+applied), and parameters outside their limits become live alerts on the dashboard.
+
+For machines whose data source is "Auto (OPC UA)" it also records the parameter sheet from the
+collector's values (FANUC_AUTO_LOG=0 in .env switches that off): by default from the collector's
+hourly snapshot on <topic>/hourly (minute 55, into the coming reading slot: 06:55 → 07:00); FANUC_AUTO_LOG_AT=slot records
+at each reading time instead.
 """
 import json
 import time
@@ -37,14 +42,17 @@ class Command(BaseCommand):
         bridge = Bridge()
         seen = set()
         auto_log = settings.FANUC_AUTO_LOG and not no_auto_log
-        self.stdout.write(f'{len(bridge.by_name)} MPCR machines; pinned names: {len(bridge.pinned)}; parameter sheet auto-fill: {"on" if auto_log else "off"}')
+        at_snapshot = getattr(settings, 'FANUC_AUTO_LOG_AT', 'snapshot') != 'slot'
+        hourly = f'{topic}/hourly'
+        when = f'from the hourly snapshot on "{hourly}"' if at_snapshot else 'at each reading time'
+        self.stdout.write(f'{len(bridge.by_name)} MPCR machines; pinned names: {len(bridge.pinned)}; parameter sheet auto-fill: {when if auto_log else "off"}')
 
         def on_connect(client, userdata, flags, reason_code, properties=None):
             if getattr(reason_code, 'is_failure', False):
                 self.stderr.write(f'Broker refused the connection: {reason_code}')
                 return
-            client.subscribe(topic, qos=0)
-            self.stdout.write(self.style.SUCCESS(f'Connected to {host}:{port}, listening on "{topic}"'))
+            client.subscribe([(topic, 0), (hourly, 1)])
+            self.stdout.write(self.style.SUCCESS(f'Connected to {host}:{port}, listening on "{topic}" and "{hourly}"'))
 
         def on_message(client, userdata, msg):
             try:
@@ -52,6 +60,17 @@ class Command(BaseCommand):
             except ValueError:
                 return
             close_old_connections()
+            if msg.topic == hourly:
+                if not (auto_log and at_snapshot):
+                    return
+                try:
+                    hit = bridge.record_snapshot(message)
+                except Exception as e:  # one bad snapshot must not stop the feed
+                    self.stderr.write(f'Could not record a snapshot: {e}')
+                    return
+                if hit:
+                    self.stdout.write(f'{hit[0]} {slot_label(hit[1])} recorded from the hourly snapshot ({hit[2]} values)')
+                return
             try:
                 mid, fields = bridge.apply(message)
             except Exception as e:  # one bad message must not stop the feed
@@ -77,7 +96,7 @@ class Command(BaseCommand):
             warned = time.monotonic()
             while True:
                 time.sleep(20)
-                if auto_log:
+                if auto_log and not at_snapshot:
                     close_old_connections()
                     try:
                         for mid, slot, n in bridge.record_due():

@@ -190,7 +190,7 @@ export function planStandardsImport(sheetRows, knownMachineIds) {
   const col = (name) => header.findIndex((h) => String(h ?? '').trim().toLowerCase() === name.toLowerCase())
   const need = ['Machine Code', 'Part No.', 'Mold No.', 'Parameter Code', 'Check Type', 'Lower Limit', 'Standard Value', 'Upper Limit', 'Tolerance (±)', 'Applies (Y/N)']
   const missing = need.filter((n) => col(n) < 0)
-  if (missing.length) return { groups: [], errors: [{ line: 1, message: `Missing columns: ${missing.join(', ')}. Use the MPCR template.` }] }
+  if (missing.length) return { groups: [], errors: [{ line: 1, message: `Missing columns: ${missing.join(', ')}. Use the R-MPCR template.` }] }
 
   const at = Object.fromEntries([...need, 'Part Name', 'Recipe ID'].map((n) => [n, col(n)]))
   const errors = []

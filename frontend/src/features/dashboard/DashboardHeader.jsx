@@ -77,7 +77,7 @@ export default function DashboardHeader({
   return (
     <header className={`dash-header ${subPage ? 'dash-header--log' : ''}`}>
       <div className="dash-header__brand">
-        <span className="dash-header__logo">MPCR</span>
+        <span className="dash-header__logo">R-MPCR</span>
         {machine ? (
           <>
             <button type="button" className="dash-header__back" onClick={onBack} aria-label="Back to dashboard">

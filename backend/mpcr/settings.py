@@ -179,3 +179,10 @@ FANUC_MACHINE_MAP = env('FANUC_MACHINE_MAP', '')
 FANUC_DURATION_UNIT = env('FANUC_DURATION_UNIT', 's').lower()
 # Fill the parameter sheet of "Auto (OPC UA)" machines at each reading time from the collector's values
 FANUC_AUTO_LOG = env('FANUC_AUTO_LOG', '1').lower() not in ('0', 'false', 'no', 'off', '')
+# When the parameter sheet of "Auto (OPC UA)" machines is filled: snapshot = from the collector's hourly
+# snapshot (<topic>/hourly, minute 55) into the coming reading slot (06:55 → 07:00); slot = at each reading time (a collector without snapshots)
+FANUC_AUTO_LOG_AT = env('FANUC_AUTO_LOG_AT', 'snapshot').lower()
+# Continuous monitoring of the collector's values against the machine's standards (and tool changes)
+FANUC_LIVE_CHECK_SECONDS = int(env('FANUC_LIVE_CHECK_SECONDS', '5'))  # how often each machine is checked
+FANUC_LIVE_CONFIRM_SECONDS = int(env('FANUC_LIVE_CONFIRM_SECONDS', '30'))  # how long out of limits before it is an alert
+FANUC_LIVE_REPEAT_MINUTES = int(env('FANUC_LIVE_REPEAT_MINUTES', '15'))  # a parameter is notified again at most this often

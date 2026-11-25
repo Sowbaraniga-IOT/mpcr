@@ -113,12 +113,12 @@ export default function Dashboard({ user, initialImages, theme, onThemeChange, o
 
   useEffect(() => {
     document.title = logMachine
-      ? `MPCR · ${logMachine.id} · Parameter log`
+      ? `R-MPCR · ${logMachine.id} · Parameter log`
       : activePage === 'report'
-        ? 'MPCR · Report'
+        ? 'R-MPCR · Report'
         : activePage === 'settings'
-          ? `MPCR · Settings · ${settingsPage?.label}`
-          : 'MPCR · Dashboard'
+          ? `R-MPCR · Settings · ${settingsPage?.label}`
+          : 'R-MPCR · Dashboard'
     scrollRef.current?.scrollTo(0, 0)
     window.scrollTo(0, 0) // phones scroll the whole page instead of the pane
   }, [logMachine, activePage, settingsPage])
@@ -167,7 +167,7 @@ export default function Dashboard({ user, initialImages, theme, onThemeChange, o
 
   function imageFor(machine) {
     if (machine.id in images.machines) return images.machines[machine.id]
-    return images.models[machine.model] ?? (machine.hasPhoto ? 'default' : null)
+    return images.models[machine.model] ?? 'default'
   }
 
   function handleRemoveImage(id) {

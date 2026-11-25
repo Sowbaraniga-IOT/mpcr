@@ -156,6 +156,12 @@ class Machine(models.Model):
     recovery = models.FloatField(null=True, blank=True)
     progress = models.PositiveIntegerField(default=0)
     telemetry_at = models.DateTimeField(null=True, blank=True)
+    # The tool (active production dataset) the machine reports, and when it last changed.
+    tool = models.CharField(max_length=100, blank=True)
+    tool_changed_at = models.DateTimeField(null=True, blank=True)
+    # Parameters outside their limits right now (continuous monitoring of the collector's values):
+    # { "cushion": { "label", "unit", "value", "detail", "direction", "since" } }
+    live_alerts = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ['position', 'id']
@@ -173,7 +179,14 @@ class Machine(models.Model):
 
     def to_dict(self, last_log='—', deviations=0):
         out = {k: getattr(self, self.FIELD_OF.get(k, k)) for k in self.MASTER_FIELDS + self.TELEMETRY_FIELDS}
-        out.update(hasPhoto=self.has_photo, lastLog=last_log, deviations=deviations)
+        out.update(
+            hasPhoto=self.has_photo,
+            lastLog=last_log,
+            deviations=deviations,
+            tool=self.tool,
+            toolChangedAt=iso(self.tool_changed_at),
+            liveAlerts=[{'key': k, **v} for k, v in (self.live_alerts or {}).items()],
+        )
         return out
 
 
@@ -451,7 +464,7 @@ class Notification(models.Model):
     perms — everyone holding one of these permissions for the machine; users — named people."""
 
     ts = models.DateTimeField()
-    type = models.CharField(max_length=12)  # detected | reason | l1 | rejected | approved
+    type = models.CharField(max_length=12)  # detected | reason | l1 | rejected | approved | tool | live
     machine_id = models.CharField(max_length=20)
     date = models.DateField()
     dev_id = models.CharField(max_length=60)

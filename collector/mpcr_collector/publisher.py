@@ -51,8 +51,8 @@ class MqttPublisher:
         self.client.connect_async(self.cfg.mqtt_host, self.cfg.mqtt_port, keepalive=60)
         self.client.loop_start()
 
-    def publish(self, message):
-        info = self.client.publish(self.cfg.mqtt_topic, dumps(message), qos=self.cfg.mqtt_qos)
+    def publish(self, message, topic=None, qos=None):
+        info = self.client.publish(topic or self.cfg.mqtt_topic, dumps(message), qos=self.cfg.mqtt_qos if qos is None else qos)
         if info.rc == mqtt.MQTT_ERR_QUEUE_SIZE:
             log.warning('MQTT queue full (%s); a message for %s was dropped', self.cfg.mqtt_queue, message.get('machine'))
         else:
@@ -75,9 +75,9 @@ class ConsolePublisher:
     def start(self):
         log.info('Dry run: messages are printed, not published')
 
-    def publish(self, message):
+    def publish(self, message, topic=None, qos=None):
         self.sent += 1
-        print(dumps(message), flush=True)
+        print(f'[{topic}] ' if topic else '', dumps(message), sep='', flush=True)
 
     def stop(self):
         pass

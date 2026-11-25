@@ -333,3 +333,164 @@ class SecondsGatewayTests(SimpleTestCase):
         self.assertEqual(name, 'J1032')
         self.assertEqual({k: fields[k] for k in ('cycle', 'injection', 'recovery', 'cushion')}, {'cycle': 17.99, 'injection': 0.891, 'recovery': 3.31, 'cushion': 3.58})
 
+
+# ---------- Case 1: tool change and continuous monitoring ----------
+
+
+@override_settings(FANUC_DURATION_UNIT='ms', FANUC_LIVE_CHECK_SECONDS=0, FANUC_LIVE_CONFIRM_SECONDS=0)
+class ToolChangeTests(PlantTestCase):
+    def setUp(self):
+        super().setUp()
+        from integrations.fanuc.bridge import Bridge
+
+        self.bridge = Bridge()
+
+    def notes(self, kind):
+        from ..models import Notification
+
+        return list(Notification.objects.filter(type=kind, machine_id='J10-30').order_by('id'))
+
+    def test_the_first_tool_is_remembered_without_a_notification(self):
+        self.bridge.apply(collector_message('J1030', tool='M1098'))
+        self.assertEqual(Machine.objects.get(id='J10-30').tool, 'M1098')
+        self.assertEqual(self.notes('tool'), [])
+        self.bridge.apply(collector_message('J1030', tool='M1098'))  # same tool again: nothing
+        self.assertEqual(self.notes('tool'), [])
+
+    def test_a_tool_change_notifies_and_takes_the_tools_standards(self):
+        from ..models import AuditEntry
+
+        self.bridge.apply(collector_message('J1030', tool='M1098'))
+        self.bridge.apply(collector_message('J1030', tool='m-1056'))  # mold number apart from punctuation / case
+        m = Machine.objects.get(id='J10-30')
+        self.assertEqual((m.tool, m.mold, m.part_no), ('m-1056', 'M1056', 'MSI60983822'))
+        [n] = self.notes('tool')
+        self.assertEqual((n.param, n.detail, n.actor_role), ('Tool change', 'M1098 → m-1056', 'Auto'))
+        self.assertIn('default limits apply', n.note)  # no recipe for J10-30 · MSI60983822 · M1056
+        self.assertTrue(AuditEntry.objects.filter(text__contains='tool changed M1098 → m-1056').exists())
+        # back to the original tool: its recipe applies again
+        self.bridge.apply(collector_message('J1030', tool='M1098'))
+        self.assertIn('Standards R-009', self.notes('tool')[-1].note)
+
+    def test_a_tool_not_in_the_mold_master_keeps_the_standards(self):
+        self.bridge.apply(collector_message('J1030', tool='M1098'))
+        self.bridge.apply(collector_message('J1030', tool='NEW_TOOL_7'))
+        m = Machine.objects.get(id='J10-30')
+        self.assertEqual((m.tool, m.mold), ('NEW_TOOL_7', 'M1098'))
+        self.assertIn('not in the mold master', self.notes('tool')[0].note)
+
+    def test_supervisors_see_the_tool_change_and_nobody_must_act(self):
+        self.bridge.apply(collector_message('J1030', tool='M1098'))
+        self.bridge.apply(collector_message('J1030', tool='M1056'))
+        items = [x for x in self.client_for('supervisor').get('/api/notifications/').json() if x['type'] == 'tool']
+        self.assertEqual(len(items), 1)
+        self.assertFalse(items[0]['action'])
+        self.assertTrue(items[0]['unread'])
+
+    def cushion_row(self):
+        from ..services import logic
+
+        return next(r for r in logic.rows_for(Machine.objects.get(id='J10-30')) if r['key'] == 'cushion')
+
+    def shot(self, cushion):
+        return collector_message('J1030', tool='M1098', **{'ROBOSHOTCycleParametersEvent.InjUnitCycParams_1.CushionVolume': cushion})
+
+    def test_a_parameter_out_of_limits_becomes_a_live_alert_and_clears_again(self):
+        row = self.cushion_row()
+        self.bridge.apply(self.shot(row['upper'] + 1))
+        m = Machine.objects.get(id='J10-30')
+        self.assertEqual(list(m.live_alerts), ['cushion'])
+        self.assertEqual(m.live_alerts['cushion']['direction'], 'high')
+        self.assertEqual(m.to_dict()['liveAlerts'][0]['key'], 'cushion')
+        [n] = self.notes('live')
+        self.assertEqual((n.param, n.dev_id), (row['label'], 'live-cushion'))
+        self.bridge.apply(self.shot(row['upper'] + 2))  # still out: no second notification
+        self.assertEqual(len(self.notes('live')), 1)
+        self.bridge.apply(self.shot(row['std']))  # back in limits
+        self.assertEqual(Machine.objects.get(id='J10-30').live_alerts, {})
+
+    @override_settings(FANUC_LIVE_CONFIRM_SECONDS=30)
+    def test_one_odd_shot_is_not_an_alert(self):
+        from unittest import mock
+
+        row = self.cushion_row()
+        with mock.patch('integrations.fanuc.bridge.time.monotonic', return_value=1000.0):
+            self.bridge.apply(self.shot(row['upper'] + 1))
+        self.assertEqual(Machine.objects.get(id='J10-30').live_alerts, {})
+        with mock.patch('integrations.fanuc.bridge.time.monotonic', return_value=1040.0):
+            self.bridge.apply(self.shot(row['upper'] + 1))  # still out 40 s later: now it is
+        self.assertEqual(list(Machine.objects.get(id='J10-30').live_alerts), ['cushion'])
+
+    def test_a_tool_change_clears_the_old_tools_alerts(self):
+        self.bridge.apply(self.shot(self.cushion_row()['upper'] + 1))
+        self.bridge.apply(collector_message('J1030', tool='M1056'))
+        self.assertEqual(Machine.objects.get(id='J10-30').live_alerts, {})
+
+
+# ---------- Case 2: hourly snapshot at minute 55 ----------
+
+
+def snapshot(at, name='J1030', **data):
+    return {**collector_message(name, **data), 'snapshot': at.isoformat()}
+
+
+@override_settings(FANUC_DURATION_UNIT='ms')
+class SnapshotTests(PlantTestCase):
+    def setUp(self):
+        super().setUp()
+        from integrations.fanuc.bridge import Bridge
+
+        from ..services import logic
+
+        Machine.objects.filter(id='J10-30').update(data_source='auto')
+        self.bridge = Bridge()
+        self.day = logic.production_date()
+
+    def sheet(self, slot):
+        from ..models import ParameterLog
+
+        log = ParameterLog.objects.filter(machine_id='J10-30', date=self.day).first()
+        return (log.recorded.get(slot_key(slot)), log.recorded_by.get(slot_key(slot))) if log else (None, None)
+
+    def test_minute_55_belongs_to_the_coming_hours_slot(self):
+        from datetime import timedelta
+
+        self.assertEqual(self.bridge.snapshot_slot(plant_time(3, 6, 55)), (self.day, 7))
+        self.assertEqual(self.bridge.snapshot_slot(plant_time(3, 13, 55)), (self.day, 14))  # shift A → shift B's first reading
+        self.assertEqual(self.bridge.snapshot_slot(plant_time(4, 2, 55)), (self.day, 27))  # night shift, same production day
+        self.assertEqual(self.bridge.snapshot_slot(plant_time(4, 5, 55)), (self.day + timedelta(days=1), 6))  # 4 Nov 05:55 → 4 Nov 06:00, the shift-start reading
+        self.assertEqual(self.bridge.snapshot_slot(plant_time(3, 6, 10)), (self.day, 7))  # still due within the hour
+
+    def test_with_readings_every_two_hours_only_the_last_snapshot_counts(self):
+        from ..models import Shift
+
+        Shift.objects.update(interval=120)
+        self.assertEqual(self.bridge.snapshot_slot(plant_time(3, 6, 55)), (self.day, None))
+        self.assertEqual(self.bridge.snapshot_slot(plant_time(3, 7, 55)), (self.day, 8))
+
+    def test_a_snapshot_fills_its_slot_once(self):
+        at = plant_time(3, 10, 55)
+        hit = self.bridge.record_snapshot(snapshot(at, **FULL_SHOT))
+        self.assertEqual(hit[:2], ('J10-30', 11))
+        values, by = self.sheet(11)
+        self.assertEqual((values['nozzle'], values['cycle'], by['by']), (254.6, 26.15, 'opc-ua'))
+        self.assertIsNone(self.bridge.record_snapshot(snapshot(at, **FULL_SHOT)))  # not twice
+
+    def test_a_slot_a_person_recorded_is_left_alone(self):
+        from ..models import User
+        from ..services import logic
+
+        logic.record_hour(Machine.objects.get(id='J10-30'), self.day, 12, {'nozzle': 250}, User.objects.get(username='operator'))
+        self.assertIsNone(self.bridge.record_snapshot(snapshot(plant_time(3, 11, 55), **FULL_SHOT)))
+        self.assertEqual(self.sheet(12)[0], {'nozzle': 250})
+
+    def test_idle_and_manual_machines_are_not_recorded(self):
+        self.assertIsNone(self.bridge.record_snapshot(snapshot(plant_time(3, 12, 55), **{**FULL_SHOT, 'operating_status': 3})))
+        self.assertIsNone(self.bridge.record_snapshot(snapshot(plant_time(3, 12, 55), name='J1025', **FULL_SHOT)))
+
+    def test_the_snapshot_time_counts_not_the_arrival(self):
+        from datetime import timezone as tz
+
+        hit = self.bridge.record_snapshot(snapshot(plant_time(3, 8, 55).astimezone(tz.utc), **FULL_SHOT))  # sent in UTC
+        self.assertEqual(hit[1], 9)
+

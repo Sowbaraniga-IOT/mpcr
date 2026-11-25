@@ -15,7 +15,7 @@ from asyncua import Client, ua
 from asyncua.common.events import where_clause_from_evtype
 
 from . import NAME
-from .nodes import (BROWSE_DEPTH, BROWSE_LIMIT, BROWSE_ROOTS, BROWSE_SKIP, EVENT, EVENT_TYPE, NAME_KEY, VARIABLES,
+from .nodes import (BROWSE_DEPTH, BROWSE_LIMIT, BROWSE_ROOTS, BROWSE_SKIP, EVENT, EVENT_TYPE, NAME_KEY, TOOL_KEY, VARIABLES,
                     cycle_event_fields, setpoint_variables)
 
 log = logging.getLogger('mpcr_collector.opcua')
@@ -168,6 +168,10 @@ class Session:
             if st['name'] and name and name != st['name']:
                 log.info('%s renamed %s → %s', machine, st['name'], name)
             st['name'] = name or None
+        if TOOL_KEY in data and st['name']:
+            old, new = st['data'].get(TOOL_KEY), data[TOOL_KEY]
+            if old and new and old != new:
+                log.info('%s (%s) tool changed %s → %s', machine, st['name'], old, new)
         st['data'].update(data)
         st['dirty'] = True
 
@@ -182,6 +186,16 @@ class Session:
                 self.publish({'machine_node': machine, 'machine': st['name'], 'ts': datetime.now(timezone.utc).isoformat(), 'collector': NAME, 'data': dict(st['data'])})
                 st['dirty'] = False
                 st['sent'] = now
+
+    def snapshot(self, at):
+        """The full state of every live machine, for the hourly reading (<topic>/hourly).
+        `at` is the snapshot time (aware); it is sent as "snapshot" next to "ts"."""
+        stamp = at.isoformat(timespec='seconds')
+        return [
+            {'machine_node': m, 'machine': st['name'], 'ts': datetime.now(timezone.utc).isoformat(), 'snapshot': stamp, 'collector': NAME, 'data': dict(st['data'])}
+            for m, st in self.state.items()
+            if st['name'] and st['data']
+        ]
 
     # ---------- connection ----------
 

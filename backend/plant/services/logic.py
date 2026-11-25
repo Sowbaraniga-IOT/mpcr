@@ -214,6 +214,25 @@ def notify(kind, log, d, row, actor=None, note=''):
     )
 
 
+def notify_event(kind, machine_id, param, detail, note='', dev_id='', perms=('record', 'approve', 'approveFinal')):
+    """A machine event that is not a deviation of a reading: 'tool' (the machine reports another
+    tool) or 'live' (a monitored parameter left its limits). It asks nobody to act."""
+    Notification.objects.create(
+        ts=timezone.now(),
+        type=kind,
+        machine_id=machine_id,
+        date=production_date(),
+        dev_id=dev_id[:60],
+        param=param[:100],
+        detail=detail[:200],
+        note=note or '',
+        actor='system',
+        actor_name='system',
+        actor_role='Auto',
+        to={'perms': list(perms), 'users': []},
+    )
+
+
 def visible_to(user, n):
     me = name_of(user)
     if n.actor == me:

@@ -31,7 +31,7 @@ from ...models import (
     User,
 )
 from .auth import images_doc, matrix_doc, shift_master_doc
-from .common import body, ok, require, require_admin, whole_number
+from .common import audit, body, ok, require, require_admin, whole_number
 
 # ---------- Machines ----------
 
@@ -81,16 +81,31 @@ def machines(request):
     return ok(logic.machine_dicts([m])[0][0], 201)
 
 
-@api_view(['PUT'])
+@api_view(['PUT', 'DELETE'])
 def machine(request, machine_id):
     require(request.user, 'machineMaster')
     m = Machine.objects.filter(id=machine_id).first()
     if not m:
         raise Refused(f'{machine_id} is not in the machine master', 404)
+    if request.method == 'DELETE':
+        return delete_machine(request.user, m)
     data = clean_machine({**m.to_dict(), **request.data, 'id': machine_id})
     m.set_fields(data, Machine.MASTER_FIELDS)
     m.save()
     return ok(logic.machine_dicts([m])[0][0])
+
+
+def delete_machine(user, m):
+    """Only a machine without parameter sheets can go: deleting one would delete its readings and
+    deviations with it. Recipes stay, and so do users' access lists (an emptied list would mean "all")."""
+    with transaction.atomic():
+        Machine.objects.select_for_update().get(pk=m.pk)  # no sheet can be started meanwhile
+        if m.logs.exists():
+            raise Refused(f'{m.id} has parameter logs, so it can’t be deleted. Switch Active off instead.', 409)
+        MachineImage.objects.filter(scope='machine', key=m.id).delete()
+        audit(user, 'Machine master', f'Deleted machine {m.id} ({m.name})')
+        m.delete()
+    return ok()
 
 
 @api_view(['POST'])

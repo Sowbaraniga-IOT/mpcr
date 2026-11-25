@@ -55,6 +55,9 @@ function newMachine(fields) {
     lastLog: '—',
     deviations: 0,
     hasPhoto: false,
+    tool: '',
+    toolChangedAt: null,
+    liveAlerts: [],
   }
 }
 
@@ -70,6 +73,15 @@ export function saveMachine(fields) {
       if (row) Object.assign(MACHINES.find((m) => m.id === row.id) ?? {}, row)
       return row
     },
+  )
+}
+
+// Waits for the server, which refuses a machine that has parameter logs (the error is thrown).
+export async function deleteMachine(id) {
+  await api.delete(`/machines/${encodeURIComponent(id)}/`)
+  replaceAll(
+    MACHINES,
+    MACHINES.filter((m) => m.id !== id),
   )
 }
 

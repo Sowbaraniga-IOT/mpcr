@@ -62,6 +62,7 @@ class Config:
     mqtt_queue: int = 20000
     publish_ms: int = 1000  # at most one message per machine per this interval
     keepalive_seconds: int = 60  # resend every live machine's state at least this often
+    snapshot_minute: int = 55  # every hour at this minute (this PC's clock), all live machines go to <topic>/hourly; -1 = off
 
     def node_name(self, number):
         return f'{self.machine_prefix}{number:04d}'
@@ -69,6 +70,10 @@ class Config:
     def path(self, value):
         p = Path(value)
         return str(p if p.is_absolute() else HERE / p)
+
+    @property
+    def snapshot_topic(self):
+        return f'{self.mqtt_topic}/hourly'
 
 
 def load(env_file=None):
@@ -103,4 +108,7 @@ def load(env_file=None):
     c.mqtt_queue = int(get('MQTT_QUEUE', c.mqtt_queue))
     c.publish_ms = int(get('COLLECTOR_PUBLISH_MS', c.publish_ms))
     c.keepalive_seconds = int(get('COLLECTOR_KEEPALIVE_SECONDS', c.keepalive_seconds))
+    c.snapshot_minute = int(get('COLLECTOR_SNAPSHOT_MINUTE', c.snapshot_minute) or -1)
+    if not -1 <= c.snapshot_minute <= 59:
+        raise ValueError(f'COLLECTOR_SNAPSHOT_MINUTE must be 0 … 59 (or -1 for off), not {c.snapshot_minute}')
     return c, str(env_file)

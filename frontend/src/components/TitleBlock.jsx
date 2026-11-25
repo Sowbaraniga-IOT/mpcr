@@ -22,7 +22,7 @@ function lastSignedIn() {
 // Each value is live: today's date, the app version, the current screen scale.
 function cells(now, zoom) {
   return [
-    { label: 'Dwg no.', value: 'MPCR-LGN-001', accent: true },
+    { label: 'Dwg no.', value: 'R-MPCR-LGN-001', accent: true },
     { label: 'Rev', value: __APP_VERSION__.split('.').slice(0, 2).join('.') },
     { label: 'Scale', value: fmtScale(zoom) },
     { label: 'Date', value: fmtDate(now) },

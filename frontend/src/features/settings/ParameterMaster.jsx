@@ -244,7 +244,7 @@ export default function ParameterMaster({ user, canEdit, recipeId, onChange }) {
     setMessage(null)
     try {
       const sheets = await readWorkbook(file)
-      if (!sheets.Parameter_Standards) throw new Error('No sheet called "Parameter_Standards". Use the MPCR template.')
+      if (!sheets.Parameter_Standards) throw new Error('No sheet called "Parameter_Standards". Use the R-MPCR template.')
       const { groups, errors: problems } = planStandardsImport(sheets.Parameter_Standards, MACHINES.map((m) => m.id))
       setImporting({ fileName: file.name, groups, errors: problems, sheets })
     } catch (err) {
@@ -286,7 +286,7 @@ export default function ParameterMaster({ user, canEdit, recipeId, onChange }) {
             <p>The only source of standard values. One recipe per Machine + Part No. + Mold.</p>
           </div>
           <div className="shead__actions">
-            <a className="sbtn" href={TEMPLATE_URL} download="MPCR_Parameter_Master_Template.xlsx">
+            <a className="sbtn" href={TEMPLATE_URL} download="R-MPCR_Parameter_Master_Template.xlsx">
               ⭳ Template .xlsx
             </a>
             {canEdit && (
