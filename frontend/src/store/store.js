@@ -15,7 +15,9 @@ export function replaceAll(target, items) {
 
 // ---------- Audit trail: every settings change, newest first ----------
 
-export const loadAudit = (limit = 500) => api.get(`/audit/?limit=${limit}`)
+// from / to: 'YYYY-MM-DD' (both days included); '' = no bound.
+export const loadAudit = (limit = 500, { from = '', to = '' } = {}) =>
+  api.get(`/audit/?limit=${limit}${from ? `&from=${from}` : ''}${to ? `&to=${to}` : ''}`)
 
 // area: 'Shift master' | 'Machine master' | 'Parameter master' | 'User management' | 'Deviation' | 'Parameter log'
 // The server stamps who and when.

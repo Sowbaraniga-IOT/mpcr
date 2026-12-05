@@ -13,7 +13,7 @@ export const PDF_ROW_LIMIT = 1_000
 const HEAD = ['Date', 'Shift', 'Time', 'Machine', 'Mold', 'Part no.', 'Parameter', 'Unit', 'Lower limit', 'Standard', 'Upper limit', 'Actual', 'Deviation (in words)', 'Reason · entered by', 'Approval']
 
 function cellsFor(r, partNo) {
-  const fixed = (v) => (r.row.text ?? (v == null ? '—' : v))
+  const fixed = (v) => (r.row.free ? '' : (r.row.text ?? (v == null ? '—' : v)))
   return [
     formatDate(r.date),
     shiftOf(r.hour),
@@ -33,9 +33,10 @@ function cellsFor(r, partNo) {
   ]
 }
 
-// Which columns the "Values" filter keeps: Standard hides Actual, Actual hides the limits.
+// Which columns the "Values" filter keeps: Standard hides Actual, Actual hides the standard.
+// Lower / upper limit (8, 10) are never exported.
 function visibleColumns(values) {
-  return HEAD.map((_, i) => i).filter((i) => !(values === 'standard' && i === 11) && !(values === 'actual' && i >= 8 && i <= 10))
+  return HEAD.map((_, i) => i).filter((i) => i !== 8 && i !== 10 && !(values === 'standard' && i === 11) && !(values === 'actual' && i === 9))
 }
 
 // `report` is what runReport returned; `meta` = { filename, title, filters: [[label, value]], stats: [[label, value]], values, partNo }
@@ -91,8 +92,11 @@ export async function exportReportExcel(report, meta) {
         row.eachCell((c) => (c.fill = fill(kind === 'limit' ? COLORS.limitFill : COLORS.changedFill)))
         if (actualCol) row.getCell(actualCol).font = { bold: true, color: { argb: color } }
         row.getCell(wordsCol).font = { bold: true, color: { argb: color } }
-        row.getCell(approvalCol).font = { bold: true, color: { argb: 'FFFFFF' } }
-        row.getCell(approvalCol).fill = fill(STATUS_COLORS[r.deviation.status])
+        // Off today's limits but without a deviation: the limits were changed after it was recorded.
+        if (r.deviation) {
+          row.getCell(approvalCol).font = { bold: true, color: { argb: 'FFFFFF' } }
+          row.getCell(approvalCol).fill = fill(STATUS_COLORS[r.deviation.status])
+        }
       } else {
         row.getCell(wordsCol).font = { color: { argb: '1F9D48' } }
       }
@@ -146,7 +150,7 @@ export async function exportReportPdf(report, meta) {
         styles.fillColor = rgb(kind === 'limit' ? COLORS.limitFill : COLORS.changedFill)
         if (i === 11 || i === 12) styles.textColor = rgb(kind === 'limit' ? COLORS.accent : COLORS.changed)
         if (i === 11 || i === 12 || i === 14) styles.fontStyle = 'bold'
-        if (i === 14) styles.textColor = rgb(STATUS_COLORS[r.deviation.status])
+        if (i === 14 && r.deviation) styles.textColor = rgb(STATUS_COLORS[r.deviation.status])
       } else if (i === 12) {
         styles.textColor = [31, 157, 72]
       }

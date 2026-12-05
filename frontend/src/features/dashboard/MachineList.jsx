@@ -45,7 +45,9 @@ export default function MachineList({ machines, selectedId, alertFor, onOpenLog 
                 </td>
                 <td className="mono">{m.line}</td>
                 <td className="mono">{m.mold}</td>
-                <td className="mono">{m.part}</td>
+                <td className="mono" title={m.partName || undefined}>
+                  {m.partNo || m.livePart || '—'}
+                </td>
                 {PARAMETERS.map((p) => (
                   <td key={p.key} className="num mono">
                     {formatValue(m[p.key], p.digits)}

@@ -17,11 +17,48 @@ const HOUR_TEXT = {
 // `onEdit` is set for a logged hour when the user may edit readings after they were submitted,
 // for a missed hour when back-dated entries are allowed (Shift Master rules), and for an hour
 // only the machine (OPC UA) has filled, so a person can complete it.
-function HourHead({ hour, state, initials, minutesToDue, onEdit, auto }) {
+// The machine's tries for an hour it could not fill at once (backend: ParameterLog.auto_tries):
+// a missed hour says until when it was tried and why not; an hour got later says when.
+function TriesNote({ state, tries, idle }) {
+  if (state === 'logged' && idle) {
+    const what = idle === 'maint' ? 'maint' : 'idle'
+    return (
+      <small
+        className="plog-table__tries is-got"
+        title={`The machine was ${idle === 'maint' ? 'in maintenance (setup)' : 'idle'}: only its settings (variables) were logged, no cycle (event) values. Complete the rest by hand if needed.`}
+      >
+        {what} · settings only
+      </small>
+    )
+  }
+  if (!tries) return null
+  const title = `Machine (OPC UA) tried from ${tries.from} to ${tries.until}: ${tries.reason}${tries.gotAt ? `. Got the values at ${tries.gotAt}.` : ''}`
+  if (tries.gotAt && state === 'logged')
+    return <small className="plog-table__tries is-got" title={title}>late · got {tries.gotAt}</small>
+  if (tries.gotAt) return null
+  if (state === 'missed')
+    return (
+      <small className="plog-table__tries" title={title}>
+        tried {tries.from}–{tries.until}
+        <br />
+        {tries.reason}
+      </small>
+    )
+  if (state === 'due')
+    return (
+      <small className="plog-table__tries" title={title}>
+        retrying · {tries.reason}
+      </small>
+    )
+  return null
+}
+
+function HourHead({ hour, state, initials, minutesToDue, onEdit, auto, tries, idle }) {
   return (
     <th scope="col" className={`plog-table__hour is-${state}`}>
       {hourLabel(hour)}
       <span>{state === 'logged' ? `✓ ${initials}` : HOUR_TEXT[state](minutesToDue)}</span>
+      <TriesNote state={state} tries={tries} idle={idle} />
       {onEdit && (
         <button
           type="button"
@@ -50,13 +87,16 @@ export default function LogTable({
   isAutoHour = () => false,
   isAutoValue = () => false,
   machineLimitsAt = () => null,
+  machineSetAt = () => null,
+  triesAt = () => null,
+  isIdleHour = () => false,
 }) {
   const span = shiftTabs().find((t) => t.key === shift)?.span
   const total = allRows(sections).length
   const summary = Object.entries(STATUS_LABELS)
     .map(([key, label]) => [deviations.filter((d) => d.status === key).length, label])
     .filter(([n]) => n)
-  const columns = 7 + hours.length
+  const columns = 4 + hours.length // parameter, unit, tolerance, standard + the hours
   let rowIndex = 0
 
   return (
@@ -82,19 +122,10 @@ export default function LogTable({
               </th>
               <th scope="col">Unit</th>
               <th scope="col" className="num">
-                Set value
-              </th>
-              <th scope="col" className="num">
                 Tole&shy;rance
-              </th>
-              <th scope="col" className="num">
-                Lower limit
               </th>
               <th scope="col" className="num plog-table__std">
                 Standard value
-              </th>
-              <th scope="col" className="num">
-                Upper limit
               </th>
               {hours.map((h) => (
                 <HourHead
@@ -103,6 +134,8 @@ export default function LogTable({
                   state={hourState(h)}
                   initials={initials(h)}
                   auto={isAutoHour(h)}
+                  tries={triesAt(h)}
+                  idle={isIdleHour(h)}
                   minutesToDue={minutesToDue}
                   onEdit={onEditHour?.(h) ? () => onEditHour(h)() : null}
                 />
@@ -119,18 +152,15 @@ export default function LogTable({
               </tr>
               {section.rows.map((row) => {
                 const index = rowIndex++
-                const fixed = (v) => (row.na ? 'NA' : (row.text ?? v ?? '—'))
+                const fixed = (v) => (row.na ? 'NA' : row.free ? '' : (row.text ?? v ?? '—'))
                 return (
                   <tr key={row.key} className={row.na ? 'is-na' : undefined}>
                     <th scope="row" className="plog-table__param" title={euromapTitle(row.code)}>
                       {row.label}
                     </th>
                     <td className="plog-table__unit mono">{row.unit}</td>
-                    <td className="num mono plog-table__set">{fixed(row.std)}</td>
-                    <td className="num mono">{row.na ? 'NA' : (row.tolText ?? '—')}</td>
-                    <td className="num mono">{fixed(row.lower)}</td>
+                    <td className="num mono">{row.na ? 'NA' : row.free ? '' : (row.tolText ?? '—')}</td>
                     <td className="num mono plog-table__std plog-table__set">{fixed(row.std)}</td>
-                    <td className="num mono">{fixed(row.upper)}</td>
                     {hours.map((h) => {
                       const state = hourState(h)
                       if (state === 'later') return <td key={h} />
@@ -155,11 +185,23 @@ export default function LogTable({
                       // the machine's own monitor limits (shown only; the parameter master decides deviations)
                       const ml = machineLimitsAt(row, h)
                       const mlText = ml && `${ml.lower ?? '—'} – ${ml.upper ?? '—'}`
-                      const title = [auto && 'From the machine (OPC UA)', ml && `Machine monitor limits: ${mlText}`]
+                      // temperature rows: the machine's set value before the actual ("set / actual")
+                      const set = row.group === 'TEMPERATURE' && value != null ? machineSetAt(row, h) : null
+                      const title = [
+                        set != null && `Set value ${formatReading(row, set)} / actual value ${formatReading(row, value)}`,
+                        auto && 'From the machine (OPC UA)',
+                        ml && `Machine monitor limits: ${mlText}`,
+                      ]
                         .filter(Boolean)
                         .join('\n')
                       return (
-                        <td key={h} className={`num mono${auto ? ' is-auto' : ''}`} title={title || undefined}>
+                        <td key={h} className={`num mono${auto ? ' is-auto' : ''}${set != null ? ' has-set' : ''}`} title={title || undefined}>
+                          {set != null && (
+                            <>
+                              <span className="plog-table__setv">{formatReading(row, set)}</span>
+                              <span className="plog-table__slash">/</span>
+                            </>
+                          )}
                           {flag ? (
                             <button
                               type="button"

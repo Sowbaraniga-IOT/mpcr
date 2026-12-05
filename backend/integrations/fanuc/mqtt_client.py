@@ -395,7 +395,7 @@ class FanucMQTTClient:
             euromap77.LIVE["injection"]["path"]: round(s["injection_time"] * 1000),
             euromap77.LIVE["peakPressure"]["path"]: s["peak_pressure"],
             euromap77.LIVE["recovery"]["path"]: round(s["recovery_time"] * 1000),
-            euromap77.PARAMS["TMP_MOLD"]["path"]: s["mold_temp"],
+            euromap77.PARAMS["TMP_MTC"]["path"]: s["mold_temp"],
         }
         for nr, temp in enumerate(barrel, start=1):
             values[zone.format(nr)] = temp

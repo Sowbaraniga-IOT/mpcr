@@ -29,7 +29,7 @@ def reading(machine, rows, rng, deviation_rate):
     """One hour's values: standards, live values for the Monitor rows, a little temperature wander."""
     values = {}
     for row in rows:
-        if row.get('na'):
+        if row.get('na') or row.get('free'):
             continue
         if 'text' in row:
             values[row['key']] = row['text']
@@ -41,9 +41,11 @@ def reading(machine, rows, rng, deviation_rate):
             v = row['std'] + rng.choice([0.2, 0.3, -0.2])
         values[row['key']] = params.fix(v, row['digits'])
     if rng.random() < deviation_rate:
-        candidates = [r for r in rows if params.is_numeric(r)]
+        candidates = [r for r in rows if params.is_numeric(r) and not r.get('free')]
+        if not candidates:
+            return values
         row = rng.choice(candidates)
-        step = row.get('step') or 1
+        step = 1
         up = row['lower'] is None or (row['upper'] is not None and rng.random() < 0.5)
         values[row['key']] = params.fix(row['upper'] + step if up else row['lower'] - step, row['digits'])
     return values

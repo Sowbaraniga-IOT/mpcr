@@ -11,7 +11,7 @@ Two kinds of source:
   an event filter. Each field is a browse path of (namespace index, BrowseName); the indexes are
   the ones the spec lists for this server: 0 OPC UA, 3 EUROMAP 83, 4 EUROMAP 77, 5 FANUC.
   Published keys are the dotted EUROMAP path, e.g.
-  "ROBOSHOTCycleParametersEvent.InjUnitCycParams_1.CushionVolume".
+  "ROBOSHOTCycleParametersEvent.InjUnitCycParams_1.MinimumCushion".
 """
 
 VARIABLES = {
@@ -37,6 +37,9 @@ VARIABLES = {
     'injection_velocity_1':'FANUCMoldingParameters.InjectionParameters.Step_1.Velocity',
     'injection_velocity_2':'FANUCMoldingParameters.InjectionParameters.Step_2.Velocity',
     'injection_velocity_3':'FANUCMoldingParameters.InjectionParameters.Step_3.Velocity',
+    # MONITOR rows: the machine's process-monitor tolerances (upper / lower tol set value)
+    'cushion_upper_tol_set_value':'FANUCMoldingParameters.ProcessMonitor.CushionStroke.Upper',
+    'cushion_lower_tol_set_value':'FANUCMoldingParameters.ProcessMonitor.CushionStroke.Lower',
     'injection_upper_tol_set_value':'FANUCMoldingParameters.ProcessMonitor.InjectionTime.Upper',
     'injection_lower_tol_set_value':'FANUCMoldingParameters.ProcessMonitor.InjectionTime.Lower',
     'Monitor_Peak_pressure_Maximum':'FANUCMoldingParameters.ProcessMonitor.SpecificPressureMaximum.Upper', 
@@ -47,37 +50,56 @@ VARIABLES = {
 
 }
 
+# Profile steps, only the values the parameter sheet uses (not FlowRate, Volume,
+# MultiMaxPressure, Index). Each group has a step count, FANUCMoldingParameters.<group>.Step
+# (e.g. 3), and the steps directly below it (…<group>.Step_1 … Step_<count>). Only the steps up
+# to the machine's count are subscribed; the count itself is subscribed too, so a recipe with
+# more steps adds its new step nodes at once. On the ROBOSHOT, Step_n.Position is where step n
+# starts (Step_1 has none), so INJCT SW POS 1 is Step_2.Position. Step values are published
+# under their dotted path, e.g. "FANUCMoldingParameters.InjectionParameters.Step_2.Position",
+# except the ones above that keep the plant collector's short keys (injection_velocity_1 …).
+STEP_NODES = {  # group: (most steps used, if the count can't be read; fields per step)
+    'InjectionParameters': (10, ('Velocity', 'Position')),  # INJCT VEL n, INJCT SW POS n
+    'PackParameters': (6, ('Pressure', 'Time')),  # HOLD ON PRESSURE n, HOLD ON TIME n
+    'ExtruderParameters': (1, ('BackPressure', 'ScrewRotation')),  # BACK PRESSURE, ROTATION (step 1 only)
+}
+
+
+def step_count_path(group):
+    return f'FANUCMoldingParameters.{group}.Step'
+
+
+for _group in STEP_NODES:  # the counts: published so the backend knows how many steps are in use
+    VARIABLES[step_count_path(_group)] = step_count_path(_group)
+
+
+def step_count(group, value):
+    """The step count from the count node's value (a number, or an array of step records);
+    the group's most steps when it can't be read."""
+    top = STEP_NODES[group][0]
+    if isinstance(value, bool):
+        return top
+    if isinstance(value, (int, float)):
+        return max(0, min(top, int(value)))
+    if isinstance(value, (list, tuple)):
+        return min(top, len(value))
+    return top
+
+
+def step_variables(group, count, skip=()):
+    """{key: path} of one group's step values for steps 1 … count; paths in `skip` (already
+    subscribed under a short key) are left out."""
+    fields = STEP_NODES[group][1]
+    paths = (f'FANUCMoldingParameters.{group}.Step_{n}.{f}' for n in range(1, count + 1) for f in fields)
+    return {p: p for p in paths if p not in skip}
+
 # Folders whose contents are found by browsing each machine at every connect, because the
-# number of steps / zones and their child names come from the machine. Every variable below
-# them is subscribed and published under its dotted path, e.g.
-# "FANUCMoldingParameters.InjectionParameters.Step.Step_1.Velocity". A folder that is itself a
-# variable (e.g. an array of step structures) is published under the folder's path.
+# number of zones and their child names come from the machine. Every variable below them is
+# subscribed and published under its dotted path.
 BROWSE_ROOTS = [
-    'FANUCMoldingParameters.InjectionParameters.Step',
-    'InjectionUnits.InjectionUnit_1.TemperatureZones',
-    'FANUCMoldingParameters.InjectionParameters.Step_1.Velocity',
-    'FANUCMoldingParameters.InjectionParameters.Step_2.Velocity',
-    'FANUCMoldingParameters.InjectionParameters.Step_3.Velocity',    # INJCT VEL n, INJCT SW POS n
-    'FANUCMoldingParameters.PackParameters.Step',
-    'FANUCMoldingParameters.PackParameters.Step_1.Pressure', # HOLD ON PRESSURE n
-    'FANUCMoldingParameters.PackParameters.Step_1.Time',  #HOLD ON TIME n
-    'FANUCMoldingParameters.ExtruderParameters.Step',
-    'FANUCMoldingParameters.ExtruderParameters.Step_1.BackPressure',# BACK PRESSURE
-    'FANUCMoldingParameters.ExtruderParameters.Step_1.ScrewRotation',# ROTATION
-    'FANUCMoldingParameters.ExtruderParameters.Decompress.Position',
-    'FANUCMoldingParameters.ExtruderParameters.Decompress.Velocity' ,
-    'FANUCMoldingParameters.ExtruderParameters.ScrewBack.Position',  # DECOMPRESSION position, DECOMPRESSION VELOCITY
+    'InjectionUnits.InjectionUnit_1.TemperatureZones',  # zone names, which zones are present
     'FANUCMoldingParameters.ProcessMonitor.CushionStroke',  # M-CUSHION upper / lower monitor
     'FANUCMoldingParameters.ProcessMonitor.InjectionTime',  # INJCT TIME upper / lower monitor
-    'FANUCMoldingParameters.ProcessMonitor.SpecificPressureMaximum.Upper', 
-    'FANUCMoldingParameters.ProcessMonitor.SpecificPressureMaximum.Lower', 
-    'FANUCMoldingParameters.ProcessMonitor.DosingTime.Upper', 
-    'FANUCMoldingParameters.ProcessMonitor.DosingTime.Lower', 
-    
-
-    
-    
-     # which zones are present / feeding
 ]
 BROWSE_SKIP = {'EURange', 'EngineeringUnits', 'InstrumentRange', 'ValuePrecision', 'EnumStrings', 'EnumValues', 'Definition','PowerUnits', 'NodeVersion'}
 BROWSE_DEPTH = 4  # levels below a root
@@ -119,7 +141,7 @@ def cycle_event_fields(barrel_zones, mould_zones):
     """[(published key, browse path)] selected from each cycle event."""
     fields = [(f'{EVENT}.CycleTime', [(3, 'CycleTime')])]
     for ns, name in [
-        (4, 'CushionVolume'),
+        (4, 'CushionVolume'),  # shown by --probe only; Cushion (actual) on the sheet is MinimumCushion below
         (4, 'InjectionTime'),
         (4, 'DosingTime'),
         (4, 'SpecificPressureMaximum'),

@@ -19,7 +19,7 @@ export const COLORS = {
   stdFill: 'F0EDE7',
   rule: 'CFC9BF',
 }
-const STD_COL = 5 // "Standard" column, shaded like on screen
+const STD_COL = 3 // "Standard" column, shaded like on screen
 
 export function download(blob, filename) {
   const url = URL.createObjectURL(blob)
@@ -27,7 +27,7 @@ export function download(blob, filename) {
   a.href = url
   a.download = filename
   a.click()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 60_000) // a large file may still be being saved
 }
 
 // ---------- Excel ----------
@@ -79,7 +79,7 @@ export async function exportExcel(sheet) {
         c.alignment = { horizontal: col === 0 ? 'left' : 'center' }
         if (typeof c.value === 'number' && col >= 2) c.numFmt = row.digits ? `0.${'0'.repeat(row.digits)}` : '0'
         if (row.na) c.font = { color: { argb: COLORS.muted } }
-        if (col === 2 || col === STD_COL) c.font = { ...c.font, bold: true }
+        if (col === STD_COL) c.font = { ...c.font, bold: true }
         if (col === STD_COL) c.fill = fill(COLORS.stdFill)
         const flag = row.flags[col]
         if (flag) {
@@ -173,7 +173,7 @@ export async function exportPdf(sheet) {
         }
         const styles = {}
         if (row.na) styles.textColor = rgb(COLORS.muted)
-        if (col === 2 || col === STD_COL) styles.fontStyle = 'bold'
+        if (col === STD_COL) styles.fontStyle = 'bold'
         if (col === STD_COL) styles.fillColor = rgb(COLORS.stdFill)
         return { content: text, styles }
       }),

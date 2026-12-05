@@ -52,7 +52,7 @@ class MastersTests(PlantTestCase):
             (with_row('TMP_NOZ', upper=True), 'must be a number'),
             (with_row('INJ_VEL1', lower=50), 'EXACT has no tolerance'),
             (with_row('MON_CYCLE', lower=1), 'MAX ONLY'),
-            (with_row('INJ_HRMODE', std=''), 'TEXT needs'),
+            (with_row('INJ_HRMODE', std=5), 'TEXT needs'),
             (rows + [nozzle], 'listed twice'),
         ]
         for bad, words in cases:
@@ -66,6 +66,32 @@ class MastersTests(PlantTestCase):
         ok_rows = [{**r, 'applies': False, 'check': 'NA'} if r['code'] == 'TMP_HRTC1' else r for r in ok_rows]
         self.assertEqual(admin.post('/api/recipes/R-001/draft/', {'rows': ok_rows}, format='json').status_code, 200)
         self.assertEqual(by_code['TMP_NOZ']['std'], 255)
+        # "-" or empty = no standard: saved without limits, whatever the limits said
+        blank = with_row('TMP_Z1', std='-', lower=1, upper=2)
+        blank = [{**r, 'std': ''} if r['code'] == 'INJ_HRMODE' else r for r in blank]
+        saved = admin.post('/api/recipes/R-001/draft/', {'rows': blank}, format='json').json()['versions'][-1]['rows']
+        saved = {r['code']: r for r in saved}
+        self.assertEqual([saved['TMP_Z1'][k] for k in ('std', 'lower', 'upper')], [None, None, None])
+        self.assertIsNone(saved['INJ_HRMODE']['std'])
+
+    def test_a_parameter_without_a_standard_is_shown_and_never_checked(self):
+        from ..models import Deviation, Machine, Recipe, User
+        from ..services import logic, params
+
+        m = Machine.objects.get(id='J10-30')
+        recipe = logic.recipe_for(m)
+        version = recipe.versions.get(status='active')
+        version.rows = [{**r, 'std': None, 'lower': None, 'upper': None} if r['code'] in ('TMP_NOZ', 'INJ_HRMODE') else r for r in version.rows]
+        version.save()
+        rows = {r['key']: r for r in logic.rows_for(m)}
+        self.assertTrue(rows['nozzle']['free'] and rows['hrMode']['free'])
+        self.assertNotIn('std', rows['nozzle'])
+        self.assertEqual(params.format_reading(rows['nozzle'], 999.5), '999.5')
+        logic.record_hour(m, logic.production_date(), 7, {'nozzle': 999.5, 'hrMode': '2'}, User.objects.get(username='operator'))
+        self.assertFalse(Deviation.objects.filter(log__machine_id='J10-30').exists())
+        # without any recipe every standard is empty: nothing is made up
+        Recipe.objects.filter(machine_id='J10-30').delete()
+        self.assertTrue(all(r.get('na') or r.get('free') for r in logic.rows_for(m)))
 
     # ---------- Masters ----------
 
@@ -81,6 +107,49 @@ class MastersTests(PlantTestCase):
         # The log now checks against the new standard: 258 is above 255.
         devs = self.record(self.client_for('operator'), 12, nozzle=258).json()['deviations']
         self.assertEqual(devs[0]['key'], 'nozzle')
+
+    def test_recipe_edit_and_delete(self):
+        sup, admin = self.client_for('supervisor'), self.client_for('admin')
+        sup.raise_request_exception = admin.raise_request_exception = False
+        recipes = admin.get('/api/bootstrap/').json()['recipes']
+        r1, r2 = recipes[0], recipes[1]
+        # R-001 has an approved version: only an admin may move or delete it.
+        self.assertEqual(sup.put(f"/api/recipes/{r1['id']}/", {**r1}, format='json').status_code, 403)
+        self.assertEqual(sup.delete(f"/api/recipes/{r1['id']}/").status_code, 403)
+        # Moving onto another recipe's combination is refused; a missing field too.
+        r = admin.put(f"/api/recipes/{r1['id']}/", {'machineId': r2['machineId'], 'partNo': r2['partNo'], 'mold': r2['mold']}, format='json')
+        self.assertEqual(r.status_code, 409, r.content)
+        self.assertIn(r2['id'], r.json()['detail'])
+        self.assertEqual(admin.put(f"/api/recipes/{r1['id']}/", {**r1, 'mold': ''}, format='json').status_code, 400)
+        self.assertEqual(admin.put(f"/api/recipes/{r1['id']}/", {**r1, 'machineId': 'NOPE'}, format='json').status_code, 400)
+        # Saving the same combination works and keeps the versions.
+        r = admin.put(f"/api/recipes/{r1['id']}/", {'machineId': r1['machineId'], 'partNo': r1['partNo'], 'mold': r1['mold']}, format='json')
+        self.assertEqual((r.status_code, len(r.json()['versions'])), (200, len(r1['versions'])))
+        # Delete: gone, audited, and its machine falls back to the defaults.
+        self.assertEqual(admin.delete(f"/api/recipes/{r1['id']}/").status_code, 200)
+        self.assertNotIn(r1['id'], [x['id'] for x in admin.get('/api/bootstrap/').json()['recipes']])
+        self.assertTrue(AuditEntry.objects.filter(area='Parameter master', text__startswith=f"Deleted recipe {r1['id']}").exists())
+        self.assertEqual(admin.delete(f"/api/recipes/{r1['id']}/").status_code, 404)
+
+    def test_a_recipe_links_its_mold_to_the_machine(self):
+        """Machines run many molds / parts and a mold runs on many machines: a recipe for a mold
+        set up for other machines adds this machine to the mold's list (and its part, if none)."""
+        from ..models import Mold
+
+        admin = self.client_for('admin')
+        boot = admin.get('/api/bootstrap/').json()
+        rows, machines = boot['recipes'][0]['versions'][-1]['rows'], [m['id'] for m in boot['machines']]
+        part = boot['parts'][0]['partNo']
+        admin.post('/api/molds/bulk/', {'molds': [{'no': 'M-MULTI', 'machines': [machines[0]], 'partNo': ''}]}, format='json')
+        for mid in machines[1:3]:
+            r = admin.post('/api/recipes/', {'machineId': mid, 'partNo': part, 'mold': 'M-MULTI', 'rows': rows}, format='json')
+            self.assertEqual(r.status_code, 201, r.content)
+        mold = Mold.objects.get(no='M-MULTI')
+        self.assertEqual((mold.machines, mold.part_no), (machines[:3], part))
+        # Any machine (no list) stays any machine.
+        admin.post('/api/molds/bulk/', {'molds': [{'no': 'M-ANY', 'machines': []}]}, format='json')
+        admin.post('/api/recipes/', {'machineId': machines[0], 'partNo': part, 'mold': 'M-ANY', 'rows': rows}, format='json')
+        self.assertEqual(Mold.objects.get(no='M-ANY').machines, [])
 
     def test_add_machine(self):
         admin = self.client_for('admin')
@@ -176,3 +245,49 @@ class MastersTests(PlantTestCase):
         # Photos are machine-master data: a Viewer can't change them.
         self.assertEqual(post(self.client_for('viewer'), {'src': jpeg}).status_code, 403)
 
+
+
+class BatchApproveTests(PlantTestCase):
+    def drafts(self, *ids):
+        from ..models import Recipe
+
+        admin = self.client_for('admin')
+        for rid in ids:
+            rows = Recipe.objects.get(id=rid).versions.order_by('-v').first().rows
+            self.assertEqual(admin.post(f'/api/recipes/{rid}/draft/', {'rows': rows}, format='json').status_code, 200)
+        return admin
+
+    def test_several_drafts_are_approved_at_once(self):
+        from ..models import AuditEntry, Recipe
+
+        admin = self.drafts('R-001', 'R-002')
+        r = admin.post('/api/recipes/approve/', {'ids': ['R-001', 'R-002']}, format='json')
+        self.assertEqual(r.status_code, 200, r.content)
+        for rid in ('R-001', 'R-002'):
+            versions = Recipe.objects.get(id=rid).versions
+            self.assertFalse(versions.filter(status='draft').exists())
+            self.assertEqual(versions.filter(status='active').count(), 1)
+            self.assertEqual(versions.get(status='active').approved_by, 'admin')
+        self.assertTrue(AuditEntry.objects.filter(area='Parameter master', text__startswith='Batch approval of 2 recipe(s)').exists())
+
+    def test_one_approved_meanwhile_is_skipped_and_an_unknown_one_refuses_all(self):
+        from ..models import Recipe
+
+        admin = self.drafts('R-001')
+        r = admin.post('/api/recipes/approve/', {'ids': ['R-001', 'R-003']}, format='json')  # R-003 has no draft (any more)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual((r.json()['approved'], r.json()['skipped']), (['R-001'], ['R-003']))
+        self.assertEqual([x['id'] for x in r.json()['recipes']], ['R-001', 'R-003'])
+        self.assertFalse(Recipe.objects.get(id='R-001').versions.filter(status='draft').exists())
+        admin = self.drafts('R-002')
+        self.assertEqual(admin.post('/api/recipes/approve/', {'ids': ['R-002', 'R-999']}, format='json').status_code, 404)
+        self.assertTrue(Recipe.objects.get(id='R-002').versions.filter(status='draft').exists())  # untouched
+
+    def test_the_list_can_be_reloaded(self):
+        r = self.client_for('operator').get('/api/recipes/')
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('R-001', [x['id'] for x in r.json()])
+
+    def test_admins_only(self):
+        self.drafts('R-001')
+        self.assertEqual(self.client_for('manager').post('/api/recipes/approve/', {'ids': ['R-001']}, format='json').status_code, 403)

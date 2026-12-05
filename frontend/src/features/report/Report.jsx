@@ -59,20 +59,21 @@ function describeFilters(f) {
 
 function ExportButton({ kind, label, onExport }) {
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState('')
   async function run() {
     setBusy(true)
-    setError(false)
+    setError('')
     try {
       await onExport()
-    } catch {
-      setError(true)
+    } catch (err) {
+      console.error('Export failed', err)
+      setError(err.message || 'Export failed')
     } finally {
       setBusy(false)
     }
   }
   return (
-    <button type="button" className={`rexport rexport--${kind} mono`} onClick={run} disabled={busy}>
+    <button type="button" className={`rexport rexport--${kind} mono`} onClick={run} disabled={busy} title={error || undefined}>
       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" className="icon">
         <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
       </svg>
@@ -160,7 +161,7 @@ export default function Report({ user, openRequest, onOpenLog }) {
   }, [report, start])
   const devRows = rows.filter((r) => r.deviation)
   const okRows = rows.filter((r) => !r.deviation)
-  const columns = 12 - (showLimits ? 0 : 3) - (showActual ? 0 : 1)
+  const columns = 10 - (showLimits ? 0 : 1) - (showActual ? 0 : 1)
 
   const exportMeta = () => {
     const f = applied.filters
@@ -219,9 +220,7 @@ export default function Report({ user, openRequest, onOpenLog }) {
         <td className="mono rtable__unit">{r.row.unit}</td>
         {showLimits && (
           <>
-            <td className="num mono rtable__muted">{r.row.text ?? r.row.lower ?? '—'}</td>
-            <td className="num mono rtable__std">{r.row.text ?? r.row.std}</td>
-            <td className="num mono rtable__muted">{r.row.text ?? r.row.upper}</td>
+            <td className="num mono rtable__std">{r.row.free ? '' : (r.row.text ?? r.row.std)}</td>
           </>
         )}
         {showActual && <td className={`num mono rtable__actual is-${kind}`}>{formatReading(r.row, r.value)}</td>}
@@ -294,14 +293,8 @@ export default function Report({ user, openRequest, onOpenLog }) {
               <th scope="col">Unit</th>
               {showLimits && (
                 <>
-                  <th scope="col" className="num">
-                    Lower limit
-                  </th>
                   <th scope="col" className="num rtable__std">
                     Standard value
-                  </th>
-                  <th scope="col" className="num">
-                    Upper limit
                   </th>
                 </>
               )}

@@ -23,6 +23,15 @@ export function upsertMolds(list) {
   save(api.post('/molds/bulk/', { molds: list }))
 }
 
+// What the server does when a recipe is saved (masters.link_mold): a mold that lists its machines
+// gets this one, a mold without a part gets this part. Local copy only; the server saves its own.
+export function linkMold(machineId, moldNo, partNo) {
+  const mold = MOLDS.find((m) => m.no === moldNo)
+  if (!mold) return
+  if (mold.machines?.length && !mold.machines.includes(machineId)) mold.machines = [...mold.machines, machineId]
+  if (partNo && !mold.partNo) mold.partNo = partNo
+}
+
 export function upsertParts(list) {
   for (const part of list) {
     const i = PARTS.findIndex((p) => p.partNo === part.partNo)

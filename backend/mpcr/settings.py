@@ -179,6 +179,9 @@ FANUC_MACHINE_MAP = env('FANUC_MACHINE_MAP', '')
 FANUC_DURATION_UNIT = env('FANUC_DURATION_UNIT', 's').lower()
 # Fill the parameter sheet of "Auto (OPC UA)" machines at each reading time from the collector's values
 FANUC_AUTO_LOG = env('FANUC_AUTO_LOG', '1').lower() not in ('0', 'false', 'no', 'off', '')
+# Recipes MPCR makes for what a machine reports are approved at once (active v1, blank standards).
+# 0 = they stay drafts until an admin approves them (one by one or in a batch).
+AUTO_APPROVE_RECIPES = env('AUTO_APPROVE_RECIPES', '1').lower() not in ('0', 'false', 'no', 'off', '')
 # When the parameter sheet of "Auto (OPC UA)" machines is filled: snapshot = from the collector's hourly
 # snapshot (<topic>/hourly, minute 55) into the coming reading slot (06:55 → 07:00); slot = at each reading time (a collector without snapshots)
 FANUC_AUTO_LOG_AT = env('FANUC_AUTO_LOG_AT', 'snapshot').lower()

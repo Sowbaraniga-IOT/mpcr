@@ -159,6 +159,8 @@ class Machine(models.Model):
     # The tool (active production dataset) the machine reports, and when it last changed.
     tool = models.CharField(max_length=100, blank=True)
     tool_changed_at = models.DateTimeField(null=True, blank=True)
+    # The part number the machine reports right now (Part_Number / ProductName).
+    live_part = models.CharField(max_length=100, blank=True)
     # Parameters outside their limits right now (continuous monitoring of the collector's values):
     # { "cushion": { "label", "unit", "value", "detail", "direction", "since" } }
     live_alerts = models.JSONField(default=dict, blank=True)
@@ -185,6 +187,7 @@ class Machine(models.Model):
             deviations=deviations,
             tool=self.tool,
             toolChangedAt=iso(self.tool_changed_at),
+            livePart=self.live_part,
             liveAlerts=[{'key': k, **v} for k, v in (self.live_alerts or {}).items()],
         )
         return out
@@ -380,6 +383,9 @@ class ParameterLog(models.Model):
     recorded = models.JSONField(default=dict)
     # { "7": { "by": "operator", "at": "07:04" } }
     recorded_by = models.JSONField(default=dict)
+    # Hours the machine (OPC UA) could not fill at once: when it tried, why not, and when it got them.
+    # { "7": { "from": "06:55", "until": "07:10", "reason": "machine idle", "gotAt": "07:04" } }
+    auto_tries = models.JSONField(default=dict, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -390,6 +396,7 @@ class ParameterLog(models.Model):
         return {
             'recorded': self.recorded,
             'recordedBy': self.recorded_by,
+            'autoTries': self.auto_tries,
             'deviations': [d.to_dict() for d in self.deviations.all()],
         }
 

@@ -5,7 +5,7 @@ import { MACHINES } from './machines.js'
 import { activeShifts, allSlots, clockOf, shiftAt, shiftHour, shiftSlots } from './shifts.js'
 import { SHIFT_MASTER, toClock } from './shiftMaster.js'
 import { GROUPS, countsOf, decimals, defsFor, fix } from './parameters.js'
-import { activeRowsFor } from './recipes.js'
+import { activeRowsFor, activeVersion, isBlank, recipeForMachine } from './recipes.js'
 import { can } from './users.js'
 import { api, isoDate } from '../api/client.js'
 
@@ -16,8 +16,10 @@ export { recipeRef } from './recipes.js'
 // A recipe row → what the log needs: limits, tolerance text, display digits.
 // `na` rows aren't fitted on this mold; `text` rows hold a mode, not a number.
 function resolve(def, r) {
-  const base = { key: def.key, code: def.code, label: def.label, unit: def.unit, group: def.group, step: def.step }
+  const base = { key: def.key, code: def.code, label: def.label, unit: def.unit, group: def.group }
   if (!r || !r.applies || r.check === 'NA') return { ...base, na: true }
+  // No standard entered: the reading is shown as it is and never checked.
+  if (isBlank(r.std)) return { ...base, free: true, digits: def.digits ?? null, ...(r.check === 'TEXT' && { text: '' }) }
   if (r.check === 'TEXT') return { ...base, text: String(r.std) }
   const { std, lower, upper } = r
   const d = def.digits ?? Math.max(decimals(std), decimals(lower ?? 0), decimals(upper ?? 0))
@@ -41,9 +43,12 @@ export function sectionsFor(machine) {
   const rows = new Map(active.map((r) => [r.code, r]))
   // The recipe sets how many zones and stages the sheet shows.
   const defs = defsFor(countsOf(active))
+  // No approved recipe: the defaults are shown for reference only and nothing is flagged
+  // (the server raises no deviation either).
+  const unchecked = !activeVersion(recipeForMachine(machine))
   return GROUPS.map((g) => ({
     title: g.title,
-    rows: defs.filter((def) => def.group === g.key).map((def) => resolve(def, rows.get(def.code))),
+    rows: defs.filter((def) => def.group === g.key).map((def) => ({ ...resolve(def, rows.get(def.code)), ...(unchecked && { unchecked }) })),
   }))
 }
 
@@ -52,7 +57,7 @@ export const isNumeric = (row) => !row.na && !row.text
 
 // 'low' | 'high' | null
 export function check(row, value) {
-  if (!isNumeric(row) || value == null || value === '') return null
+  if (!isNumeric(row) || row.unchecked || value == null || value === '') return null
   if (row.lower != null && value < row.lower) return 'low'
   if (row.upper != null && value > row.upper) return 'high'
   return null
@@ -72,7 +77,8 @@ export function describe(row, value) {
 export function formatReading(row, value) {
   if (row.na) return 'NA'
   if (value == null) return ''
-  return typeof value === 'number' ? value.toFixed(row.digits) : value
+  if (typeof value !== 'number') return value
+  return row.digits == null ? String(value) : value.toFixed(row.digits)
 }
 
 // ---------- Hours ----------
@@ -129,7 +135,8 @@ export const dayNumber = (date) =>
 export const shiftOf = (hour) => shiftAt(hour)?.code ?? '—'
 
 // ---------- Sheets from the server ----------
-// log = { recorded: { [hour]: { [key]: value } }, recordedBy: { [hour]: { by, at } }, deviations: [...] }
+// log = { recorded: { [hour]: { [key]: value } }, recordedBy: { [hour]: { by, at } },
+//         autoTries: { [hour]: { from, until, reason, gotAt } }, deviations: [...] }
 
 const EMPTY_LOG = Object.freeze({ recorded: {}, recordedBy: {}, deviations: [] })
 const LOGS = new Map()

@@ -25,7 +25,7 @@ mimetypes.add_type('image/svg+xml', '.svg')
 
 
 class Handler(BaseHTTPRequestHandler):
-    backend = urlsplit('http://127.0.0.1:8002')
+    backend = urlsplit('http://10.244.64.131:8002')
 
     def do_GET(self):
         self.route()
@@ -108,7 +108,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--host', default='0.0.0.0')
     ap.add_argument('--port', type=int, default=8080)
-    ap.add_argument('--backend', default='http://127.0.0.1:8002')
+    ap.add_argument('--backend', default='http://10.244.64.131:8002')
     args = ap.parse_args()
     if not (DIST / 'index.html').is_file():
         sys.exit(f'{DIST / "index.html"} not found: run "npm run build" (on a PC with Node) and copy dist here.')

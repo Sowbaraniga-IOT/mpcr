@@ -6,7 +6,7 @@ import { check, hourLabel, isNumeric } from '../../store/parameterLog.js'
 function initialValues(sections, current) {
   return Object.fromEntries(
     sections.flatMap((s) =>
-      s.rows.filter((r) => !r.na).map((r) => [r.key, String(current?.[r.key] ?? r.text ?? r.std)]),
+      s.rows.filter((r) => !r.na).map((r) => [r.key, String(current?.[r.key] ?? r.text ?? r.std ?? '')]),
     ),
   )
 }

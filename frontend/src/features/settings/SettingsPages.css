@@ -132,6 +132,110 @@
   font-size: 13px;
   font-weight: 700;
 }
+.sfilter {
+  position: relative;
+  min-width: 0;
+}
+.sfilter__btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+  text-align: left;
+}
+.sfilter__btn[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+.sfilter__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sfilter__btn .icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.sfilter__panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  border: 1.5px solid var(--ink);
+  background: var(--card);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+}
+.sfilter__search {
+  flex: none;
+  margin: 6px;
+  padding: 6px 8px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+}
+.sfilter__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+.sfilter__list button {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sfilter__list button:hover,
+.sfilter__list button:focus-visible {
+  background: var(--accent-soft);
+}
+.sfilter__list button.is-dim {
+  color: var(--muted);
+}
+.sfilter__list [aria-selected='true'] button {
+  background: var(--accent);
+  color: #fff;
+}
+.sfilter__add {
+  flex: none;
+  padding: 8px 10px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sfilter__add:hover,
+.sfilter__add:focus-visible {
+  background: var(--accent-soft);
+}
+.sfilter__none {
+  padding: 7px 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
 .sparams__cards {
   display: flex;
   flex-direction: column;

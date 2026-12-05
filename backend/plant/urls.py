@@ -25,6 +25,8 @@ urlpatterns = [
     path('roles/', masters.roles),
     # Parameter master
     path('recipes/', masters.recipes),
+    path('recipes/approve/', masters.recipes_approve),  # batch; before recipes/<id>/
+    path('recipes/<str:recipe_id>/', masters.recipe),
     path('recipes/<str:recipe_id>/draft/', masters.recipe_draft),
     path('recipes/<str:recipe_id>/approve/', masters.recipe_approve),
     path('recipes/<str:recipe_id>/reject/', masters.recipe_reject),

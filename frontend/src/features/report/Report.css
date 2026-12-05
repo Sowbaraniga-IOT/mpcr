@@ -113,6 +113,10 @@
   text-transform: none;
   cursor: pointer;
 }
+/* The searchable dropdown (components/Dropdown.jsx): a steady width, whatever is picked */
+.rfilter .dd__btn.rfilter__select {
+  width: 210px;
+}
 
 /* Machine multi-select */
 .rfilter__field--machine {
@@ -522,6 +526,9 @@
   .rfilter__select,
   .rfilter__dates {
     flex: 1 1 100%;
+    width: 100%;
+  }
+  .rfilter .dd__btn.rfilter__select {
     width: 100%;
   }
   .rfilter__seg {

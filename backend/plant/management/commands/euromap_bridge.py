@@ -12,7 +12,9 @@ applied), and parameters outside their limits become live alerts on the dashboar
 For machines whose data source is "Auto (OPC UA)" it also records the parameter sheet from the
 collector's values (FANUC_AUTO_LOG=0 in .env switches that off): by default from the collector's
 hourly snapshot on <topic>/hourly (minute 55, into the coming reading slot: 06:55 → 07:00); FANUC_AUTO_LOG_AT=slot records
-at each reading time instead.
+at each reading time instead. Either way an hour that could not be filled is retried from the live
+values for FANUC_RETRY_MINUTES (10) after its reading time; the sheet shows until when it was tried
+and why it failed, or when it was got.
 """
 import json
 import time
@@ -24,6 +26,7 @@ from django.db import close_old_connections
 
 from integrations.fanuc.bridge import Bridge
 from plant.models import slot_label
+from plant.services import logic
 
 
 class Command(BaseCommand):
@@ -96,13 +99,20 @@ class Command(BaseCommand):
             warned = time.monotonic()
             while True:
                 time.sleep(20)
-                if auto_log and not at_snapshot:
+                if auto_log:  # at the reading time (slot mode), or a retry of what the snapshot missed
                     close_old_connections()
                     try:
                         for mid, slot, n in bridge.record_due():
-                            self.stdout.write(f'{mid} {slot_label(slot)} recorded from OPC UA ({n} values)')
+                            how = 'from OPC UA' if not at_snapshot else 'from the live values (retry; the snapshot did not fill it)'
+                            self.stdout.write(f'{mid} {slot_label(slot)} recorded {how} ({n} values)')
                     except Exception as e:  # a database hiccup must not stop the live feed
                         self.stderr.write(f'Could not fill the parameter sheet: {e}')
+                close_old_connections()
+                try:  # recipe drafts without standards need no admin
+                    for rid in logic.auto_approve_all():
+                        self.stdout.write(f'{rid} approved automatically (no standards)')
+                except Exception as e:
+                    self.stderr.write(f'Could not approve recipe drafts: {e}')
                 if bridge.unmatched and time.monotonic() - warned >= 60:
                     warned = time.monotonic()
                     self.stdout.write(self.style.WARNING(f'Not in the MPCR machine master: {", ".join(sorted(bridge.unmatched))}'))

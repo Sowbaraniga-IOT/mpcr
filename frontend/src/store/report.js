@@ -50,6 +50,7 @@ export const kindOf = (r) => (r.flag ? (r.row.zeroTol ? 'changed' : 'limit') : '
 
 export function wordsFor(r) {
   if (r.flag) return describe(r.row, r.value)
+  if (r.row.free) return 'No standard'
   return r.row.zeroTol || r.row.text ? 'Matches standard' : 'Within limits'
 }
 

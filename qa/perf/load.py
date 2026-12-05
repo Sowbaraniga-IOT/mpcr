@@ -32,7 +32,7 @@ PY = BACKEND / '.venv' / 'Scripts' / 'python.exe'
 OUT = ROOT / 'qa' / 'perf' / 'out'
 DB = OUT / 'perf.sqlite3'
 PORT = 8002
-BASE = f'http://127.0.0.1:{PORT}/api'
+BASE = f'http://10.244.64.131:{PORT}/api'
 
 ENV = {
     **os.environ,

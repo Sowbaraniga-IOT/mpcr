@@ -161,6 +161,14 @@
   color: #fff;
   filter: brightness(0.92);
 }
+.sbtn--danger {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.sbtn--danger:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--on-accent);
+}
 .sbtn--small {
   height: 34px;
   padding: 0 12px;
@@ -529,6 +537,59 @@
   color: var(--accent);
 }
 
+/* Batch approval checklist */
+.sbatch__all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 4px;
+  font-weight: 600;
+}
+.sbatch {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+  border: 1px solid var(--line, #ccc);
+}
+.sbatch li + li {
+  border-top: 1px solid var(--line, #ccc);
+}
+.sbatch label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+/* the dialog's text-field style (width 100%, padding) must not reach the checkboxes */
+.log-dialog .sbatch input[type='checkbox'],
+.log-dialog .sbatch__all input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.sbatch__all {
+  justify-content: flex-start;
+}
+.sbatch label .mono {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sbatch__ok {
+  color: var(--run);
+  white-space: nowrap;
+}
+.sbatch__none {
+  color: color-mix(in srgb, var(--idle) 70%, var(--ink));
+  white-space: nowrap;
+}
+
 @media (max-width: 1400px) {
   .spage {
     grid-template-columns: minmax(0, 1fr);
@@ -658,4 +719,26 @@
 .sparams__node.is-verify::after {
   content: ' ·check';
   color: var(--idle);
+}
+
+/* Audit trail: From / To calendar pickers and the area filter */
+.audit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+}
+.audit-filters label {
+  display: grid;
+  gap: 4px;
+}
+.audit-filters label > span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.audit-filters input[type='date'] {
+  width: 170px;
+}
+.audit-filters .sbtn {
+  height: 42px;
 }

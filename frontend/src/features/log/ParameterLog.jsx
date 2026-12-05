@@ -19,8 +19,6 @@ import {
   hoursOf,
   canReview,
   logFor,
-  partNameFor,
-  partNoFor,
   productionDate,
   recordHour,
   recipeRef,
@@ -86,8 +84,9 @@ function ExportMenu({ onExport }) {
     setError('')
     try {
       await onExport(format)
-    } catch {
-      setError('Export failed. Try again.')
+    } catch (err) {
+      console.error('Export failed', err)
+      setError(`Export failed: ${err.message}`)
     } finally {
       setBusy(null)
     }
@@ -184,7 +183,6 @@ export default function ParameterLog({ machine, user }) {
   // the readings the gateway doesn't send are added by hand, the machine's values are kept.
   const isAutoHour = (h) => Boolean(log.recorded[h]) && log.recordedBy?.[h]?.by === AUTO_RECORDER
   const isAutoValue = (row, h) => (log.recordedBy?.[h]?.auto ?? []).includes(row.key)
-  const machineLimitsAt = (row, h) => log.recordedBy?.[h]?.machineLimits?.[row.key] ?? null
   const byPerson = Object.fromEntries(Object.entries(log.recorded).filter(([h]) => !isAutoHour(h)))
 
   // The Shift Master decides when readings are due.
@@ -223,7 +221,7 @@ export default function ParameterLog({ machine, user }) {
 
   // The sheet as it's shown on screen, for the Excel and PDF exports.
   function buildSheet() {
-    const fixed = (r, v) => (r.na ? 'NA' : (r.text ?? v ?? '—'))
+    const fixed = (r, v) => (r.na ? 'NA' : r.free ? '' : (r.text ?? v ?? '—'))
     let index = 0
     const exportSections = sections.map((s) => ({
       title: s.title,
@@ -236,7 +234,7 @@ export default function ParameterLog({ machine, user }) {
           const value = valueAt(r, h, i)
           const dir = check(r, value)
           if (dir)
-            flags[7 + col] = {
+            flags[4 + col] = {
               kind: r.zeroTol ? 'changed' : 'limit',
               dir: dir.toUpperCase(),
               label: describe(r, value),
@@ -246,11 +244,8 @@ export default function ParameterLog({ machine, user }) {
         const cells = [
           r.label,
           r.unit,
+          r.na ? 'NA' : r.free ? '' : (r.tolText ?? '—'),
           fixed(r, r.std),
-          r.na ? 'NA' : (r.tolText ?? '—'),
-          fixed(r, r.lower),
-          fixed(r, r.std),
-          fixed(r, r.upper),
         ]
         return { cells: [...cells, ...readings], digits: r.digits, na: r.na, flags }
       }),
@@ -265,18 +260,16 @@ export default function ParameterLog({ machine, user }) {
       head: [
         'Parameter',
         'Unit',
-        'Set value',
         'Tolerance',
-        'Lower limit',
         'Standard',
-        'Upper limit',
         ...hours.map(hourLabel),
       ],
       sections: exportSections,
       deviations: [...shiftDevs]
         .sort((a, b) => a.hour - b.hour)
         .map((d) => {
-          const r = rows.find((x) => x.key === d.key)
+          // A parameter the recipe no longer has keeps its deviation, without limits.
+          const r = rows.find((x) => x.key === d.key) ?? { key: d.key, label: d.key, unit: '', digits: 2 }
           return {
             time: hourLabel(d.hour),
             parameter: r.label,
@@ -298,9 +291,9 @@ export default function ParameterLog({ machine, user }) {
 
   const info = [
     { label: 'Machine', value: machine.id, accent: true },
-    { label: 'Mold', value: machine.mold },
-    { label: 'Part name', value: partNameFor(machine) },
-    { label: 'Part no.', value: partNoFor(machine) },
+    // Live: the tool and part number the machine reports (collector "tool" / "Part_Number").
+    { label: 'Mold', value: machine.tool || '—' },
+    { label: 'Part no.', value: machine.livePart || '—' },
     { label: 'Date', value: formatDate(date) },
   ]
 
@@ -373,7 +366,11 @@ export default function ParameterLog({ machine, user }) {
           onEditHour={editAction}
           isAutoHour={isAutoHour}
           isAutoValue={isAutoValue}
-          machineLimitsAt={machineLimitsAt}
+          // the machine's monitor limits have their own rows (… upper / lower tol set value), not shown under the actual
+          // temperature rows: the machine's own set value, shown as "set / actual"
+          machineSetAt={(row, h) => (row.group === 'TEMPERATURE' ? (log.recordedBy?.[h]?.machineSets?.[row.key] ?? null) : null)}
+          triesAt={(h) => log.autoTries?.[h] ?? null}
+          isIdleHour={(h) => isAutoHour(h) && log.recordedBy?.[h]?.idle ? log.recordedBy[h].status || 'idle' : false}
         />
 
         <aside className="plog__side">

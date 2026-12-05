@@ -6,7 +6,7 @@ Machines IMM_FANUC_ROBOSHOT0001 (J1025) and 0002 (J1026) run; 0003 has no UserMa
 (inactive). NodeIds are string ids in namespace 6 like the gateway's. Every few seconds each
 running machine finishes a shot: LastCycleTime and the counters change and a
 ROBOSHOTCycleParametersEventType event is sent with CycleTime (the real event also has nested
-fields such as InjUnitCycParams_1/CushionVolume, which this simulator does not build).
+fields such as InjUnitCycParams_1/MinimumCushion, which this simulator does not build).
 """
 import asyncio
 import random

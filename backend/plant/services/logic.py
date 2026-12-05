@@ -2,6 +2,7 @@
 and what happens to a deviation at each step of its two-level approval."""
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -14,7 +15,9 @@ from ..models import (
     Machine,
     Notification,
     ParameterLog,
+    AuditEntry,
     Recipe,
+    RecipeVersion,
     Role,
     Setting,
     User,
@@ -170,6 +173,84 @@ def active_rows_for(machine):
     recipe = recipe_for(machine)
     active = recipe and recipe.versions.filter(status='active').first()
     return active.rows if active else params.default_rows(machine)
+
+
+def next_recipe_id():
+    top = max([int(r[2:]) for r in Recipe.objects.values_list('id', flat=True) if r[2:].isdigit()] or [0])
+    return f'R-{top + 1:03d}'
+
+
+AUTO_RECIPE_NOTE = 'Created for what the machine reports. Fill in the standards, then approve.'
+AUTO_RECORDER_NAME = 'OPC-UA'
+
+
+def without_standards(rows):
+    """True when no row has a standard or a limit: approving such a version checks nothing."""
+    return all(params.is_blank(r.get('std')) and params.is_blank(r.get('lower')) and params.is_blank(r.get('upper'))
+               for r in rows or [])
+
+
+def auto_approve(recipe, machine=None):
+    """AUTO_APPROVE_RECIPES: a recipe with no approved version and a draft without standards needs no
+    admin; the draft becomes active, approved by OPC-UA. A draft with standards in it, or one that would
+    replace an approved version, waits for an admin. True if approved."""
+    if not getattr(settings, 'AUTO_APPROVE_RECIPES', True):
+        return False
+    if recipe.versions.filter(status='active').exists():
+        return False
+    v = recipe.versions.filter(status='draft').order_by('-v').first()
+    if not v or not without_standards(v.rows):
+        return False
+    today = timezone.localdate()
+    v.status, v.approved_by, v.approved_at, v.effective_from = 'active', AUTO_RECORDER_NAME, today, today
+    v.save()
+    AuditEntry.objects.create(by=AUTO_RECORDER_NAME, role='Auto', area='Parameter master',
+                              text=f'{recipe.id} v{v.v} approved automatically for {recipe.machine_id} · {recipe.part_no} · {recipe.mold} '
+                                   '(no standards, so no admin approval needed; nothing is checked until standards are filled in and approved).')
+    return True
+
+
+def auto_approve_all():
+    """Approve every recipe draft without standards that has no approved version. Returns the recipe ids."""
+    if not getattr(settings, 'AUTO_APPROVE_RECIPES', True):
+        return []
+    done = []
+    for recipe in Recipe.objects.filter(versions__status='draft').exclude(versions__status='active').distinct():
+        with transaction.atomic():
+            if auto_approve(recipe):
+                done.append(recipe.id)
+    return done
+
+
+def ensure_recipe(machine):
+    """The recipe for the Machine + Part + Mold the machine runs, made when there is none: v1 with
+    every parameter and no standards (nothing made up), approved at once (AUTO_APPROVE_RECIPES) or
+    left as a draft for an admin. A machine-made draft from before is approved the same way. One
+    recipe per combination (the database refuses a second). Returns the new recipe or None."""
+    combo = {'machine_id': machine.id, 'part_no': machine.part_no, 'mold': machine.mold}
+    if not all(combo.values()):
+        return None
+    existing = Recipe.objects.filter(**combo).first()
+    if existing:
+        with transaction.atomic():
+            auto_approve(existing, machine)
+        return None
+    with transaction.atomic():
+        recipe = Recipe.objects.create(id=next_recipe_id(), **combo)
+        RecipeVersion.objects.create(recipe=recipe, v=1, status='draft', rows=params.default_rows(machine),
+                                     created_by=AUTO_RECORDER_NAME, created_at=timezone.localdate(), note=AUTO_RECIPE_NOTE)
+        AuditEntry.objects.create(by=AUTO_RECORDER_NAME, role='Auto', area='Parameter master',
+                                  text=f'{recipe.id} created as draft v1 for {machine.id} · {machine.part_no} · {machine.mold}, '
+                                       'as the machine reports them. No standards yet.')
+        auto_approve(recipe, machine)
+    return recipe
+
+
+def has_standards(machine):
+    """True when the machine's Machine + Part + Mold has an approved recipe. Without one the sheet
+    shows the default standards for reference only: no deviations, live alerts or notifications."""
+    recipe = recipe_for(machine)
+    return bool(recipe and recipe.versions.filter(status='active').exists())
 
 
 def rows_for(machine):
@@ -361,6 +442,7 @@ def record_hour(machine, date, hour, values, user=None, edit=False):
 
     existing = {d.key: d for d in log.deviations.filter(hour=hour)}
     found = []
+    checked = has_standards(machine)  # no approved recipe: nothing to deviate from
     for row in rows:
         v = clean.get(row['key'])
         old = existing.get(row['key'])
@@ -368,7 +450,7 @@ def record_hour(machine, date, hour, values, user=None, edit=False):
             continue  # unchanged: keeps its reason and approvals
         if old:
             old.delete()
-        if params.check(row, v):
+        if checked and params.check(row, v):
             found.append((Deviation.objects.create(log=log, hour=hour, key=row['key'], value=v), row))
 
     log.recorded[key] = clean
@@ -376,7 +458,7 @@ def record_hour(machine, date, hour, values, user=None, edit=False):
         # values still exactly as the machine reported them stay marked as automatic
         prev = log.recorded_by.get(key, {})
         auto = [k for k in (prev.get('auto') or []) if auto_only and k in clean and clean[k] == before.get(k)]
-        kept = {'machineLimits': prev['machineLimits']} if 'machineLimits' in prev else {}
+        kept = {k: prev[k] for k in ('machineLimits', 'machineSets') if k in prev}
         log.recorded_by[key] = {'by': name_of(user), 'at': clock(), **({'auto': auto} if auto else {}), **kept}
     else:
         log.recorded_by[key] = {'by': AUTO_RECORDER, 'at': clock(), 'auto': sorted(clean)}

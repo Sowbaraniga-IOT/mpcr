@@ -148,7 +148,7 @@ The plant already runs an OPC UA → MQTT collector against the FANUC gateway (`
 | Total cycle time | `Jobs/ActiveJobValues/LastCycleTime` (the cycle event field `CycleTime` is also accepted) |
 | Injection time | `…/InjUnitCycParams_1/InjectionTime` |
 | Recovery time | `…/InjUnitCycParams_1/DosingTime` |
-| Cushion | `…/InjUnitCycParams_1/CushionVolume` (check) |
+| Cushion | `…/InjUnitCycParams_1/MinimumCushion` (FANUC ns 5, check) |
 | Peak pressure | `…/InjUnitCycParams_1/SpecificPressureMaximum` (check) |
 | Position transfer | `…/InjUnitCycParams_1/VPChangeOverPosition` |
 | Shot size | `…/InjUnitCycParams_1/ExtruderEndPosition` (ns 5, check) |

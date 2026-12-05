@@ -7,6 +7,7 @@
 // version = { v, status: 'active' | 'draft' | 'archived' | 'rejected', effectiveFrom, createdBy, createdAt,
 //             approvedBy, approvedAt, note, rows: [{ code, check, lower, std, upper, applies }] }
 import { MACHINES } from './machines.js'
+import { linkMold } from './catalog.js'
 import { countsOf, decimals, defOf, defsFor, fix } from './parameters.js'
 import { replaceAll } from './store.js'
 import { api, save } from '../api/client.js'
@@ -15,15 +16,15 @@ const today = () => new Date().toISOString().slice(0, 10)
 
 // ---------- Rows ----------
 
-// The default row for a parameter, optionally with a machine's own last-shot value as standard.
-function defaultRow(def, machine) {
+// "-" or empty = no standard entered (as on the paper sheet): the reading is shown, never checked.
+export const isBlank = (std) =>
+  std == null || (typeof std === 'string' && ['', '-', '—'].includes(std.trim())) || Number.isNaN(std)
+
+// A parameter as a new recipe starts: fitted or not, but with no standard. Standards are only
+// what people enter here; nothing is made up (the server does the same, params.default_row).
+function defaultRow(def) {
   if (def.check === 'NA') return { code: def.code, check: 'NA', lower: null, std: null, upper: null, applies: false }
-  if (def.check === 'TEXT') return { code: def.code, check: 'TEXT', lower: def.std, std: def.std, upper: def.std, applies: true }
-  const std = (def.group === 'MONITOR' && machine?.[def.key]) || def.std
-  const d = Math.max(decimals(std), decimals(def.tol ?? def.tolUp ?? 0))
-  if (def.check === 'EXACT') return { code: def.code, check: 'EXACT', lower: std, std, upper: std, applies: true }
-  if (def.check === 'MAX ONLY') return { code: def.code, check: 'MAX ONLY', lower: null, std, upper: fix(std + def.tolUp, d), applies: true }
-  return { code: def.code, check: 'RANGE', lower: fix(std - def.tol, d), std, upper: fix(std + def.tol, d), applies: true }
+  return { code: def.code, check: def.check, lower: null, std: null, upper: null, applies: true }
 }
 
 export const defaultRows = (machine, counts) => defsFor(counts).map((def) => defaultRow(def, machine))
@@ -38,7 +39,12 @@ export function resizeRows(rows, counts, machine) {
 
 // Change a standard and move its limits with it, so the tolerance stays the same.
 export function withStandard(row, std) {
+  if (isBlank(std)) return { ...row, std: null, lower: null, upper: null }
   if (row.check === 'TEXT' || row.check === 'NA') return { ...row, std, lower: std, upper: std }
+  if (isBlank(row.std)) {
+    // first standard for this row: limits start at the standard, then the tolerance is entered
+    return { ...row, std, lower: row.check === 'MAX ONLY' ? null : std, upper: row.check === 'MIN ONLY' ? null : std }
+  }
   const d = Math.max(decimals(std), decimals(row.std), decimals(row.lower ?? 0), decimals(row.upper ?? 0))
   const delta = std - row.std
   const move = (v) => (v == null ? null : fix(v + delta, d))
@@ -102,8 +108,27 @@ export function createRecipe(combo, rows, user, note = '') {
   const recipe = { id: nextId(), ...combo, versions: [] }
   recipe.versions.push({ v: 1, status: 'draft', rows, effectiveFrom: null, approvedBy: null, approvedAt: null, note, ...stamp(user) })
   RECIPES.push(recipe)
+  linkMold(combo.machineId, combo.mold, combo.partNo)
   sync(recipe, api.post('/recipes/', { id: recipe.id, ...combo, rows, note }))
   return recipe
+}
+
+// Move a recipe to another Machine + Part + Mold. Waits for the server (which may refuse: the
+// error is thrown), so the screen never shows a combination that wasn't saved.
+export async function moveRecipe(recipe, combo) {
+  const saved = await api.put(`/recipes/${encodeURIComponent(recipe.id)}/`, combo)
+  Object.assign(recipe, saved)
+  linkMold(combo.machineId, combo.mold, combo.partNo)
+  return recipe
+}
+
+// Delete a recipe with all its versions; waits for the server (the error is thrown).
+export async function deleteRecipe(recipe) {
+  await api.delete(`/recipes/${encodeURIComponent(recipe.id)}/`)
+  replaceAll(
+    RECIPES,
+    RECIPES.filter((r) => r.id !== recipe.id),
+  )
 }
 
 export function approveDraft(recipe, user) {
@@ -112,6 +137,21 @@ export function approveDraft(recipe, user) {
   for (const v of recipe.versions) if (v.status === 'active') v.status = 'archived'
   Object.assign(draft, { status: 'active', approvedBy: user.displayName.toLowerCase(), approvedAt: today(), effectiveFrom: today() })
   sync(recipe, api.post(`/recipes/${recipe.id}/approve/`))
+}
+
+// Batch approval: the drafts of these recipes become active together, or none do (the server
+// refuses the whole batch). Throws the server's reason; the list is only updated on success.
+// Batch approval. A recipe approved meanwhile (e.g. automatically for what the machine reports)
+// is skipped by the server. Returns { approved: [ids], skipped: [ids] }.
+export async function approveDrafts(recipes) {
+  const res = await api.post('/recipes/approve/', { ids: recipes.map((r) => r.id) })
+  for (const s of res.recipes) Object.assign(recipeById(s.id) ?? {}, s)
+  return res
+}
+
+// The list as the server has it now: the bridge makes and approves recipes while the page is open.
+export async function reloadRecipes() {
+  hydrateRecipes(await api.get('/recipes/'))
 }
 
 export function rejectDraft(recipe, user, note) {
@@ -154,13 +194,14 @@ function parseRow(cells) {
   if (!['RANGE', 'EXACT', 'MAX ONLY', 'MIN ONLY', 'TEXT', 'NA'].includes(check)) return { error: `Check type "${check0}" isn't one of RANGE, EXACT, MAX ONLY, MIN ONLY, TEXT, NA` }
   const applies = String(applies0 ?? 'Y').trim().toUpperCase() !== 'N' && check !== 'NA'
   if (check === 'NA' || !applies) return { row: { code, check: 'NA', lower: null, std: null, upper: null, applies: false } }
+  if (isBlank(std0)) return { row: { code, check, lower: null, std: null, upper: null, applies } } // no standard
   if (check === 'TEXT') {
-    const std = String(std0 ?? '').trim()
-    return std ? { row: { code, check, lower: std, std, upper: std, applies } } : { error: 'TEXT needs a standard value' }
+    const std = String(std0).trim()
+    return { row: { code, check, lower: std, std, upper: std, applies } }
   }
 
   const std = num(std0)
-  if (std == null || Number.isNaN(std)) return { error: 'Standard value is missing or not a number' }
+  if (std == null || Number.isNaN(std)) return { error: 'Standard value is not a number (leave it empty or "-" for none)' }
   if (check === 'EXACT') return { row: { code, check, lower: std, std, upper: std, applies } }
 
   // Tolerance: "5" = ±5, "+1.0" = upper only, "-2" = lower only.

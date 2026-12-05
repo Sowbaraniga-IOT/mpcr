@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import Dropdown from '../../components/Dropdown.jsx'
 import { MACHINES } from '../../store/machines.js'
 import { activeShifts } from '../../store/shifts.js'
 import { partNoFor } from '../../store/parameterLog.js'
@@ -38,16 +39,32 @@ function Select({ label, value, onChange, allLabel, options }) {
       <label htmlFor={id} className="mono">
         {label}
       </label>
-      <select id={id} className="rfilter__select mono" value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="all">{allLabel}</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      <Dropdown
+        id={id}
+        className="rfilter__select mono"
+        value={value}
+        options={[{ value: 'all', label: allLabel }, ...options]}
+        onChange={onChange}
+        searchable={options.length > 8}
+      />
     </div>
   )
+}
+
+// One entry per value (several machines can share a mold or part), in natural order,
+// with the machines that use it as the muted hint.
+const naturally = new Intl.Collator(undefined, { numeric: true })
+function grouped(valueOf) {
+  const users = new Map()
+  for (const m of MACHINES) {
+    const v = valueOf(m)
+    if (!v) continue
+    if (!users.has(v)) users.set(v, [])
+    users.get(v).push(m.id)
+  }
+  return [...users]
+    .sort(([a], [b]) => naturally.compare(a, b))
+    .map(([v, ids]) => ({ value: v, label: v, hint: ids.length > 3 ? `${ids.slice(0, 3).join(', ')} +${ids.length - 3}` : ids.join(', ') }))
 }
 
 // Chips for the picked machines, plus a searchable checklist. No machines picked = all machines.
@@ -189,14 +206,14 @@ export default function ReportFilters({ draft, onChange, onApply, onReset, dirty
           value={draft.mold}
           onChange={set('mold')}
           allLabel="All molds"
-          options={MACHINES.map((m) => ({ value: m.mold, label: `${m.mold} · ${m.id}` }))}
+          options={grouped((m) => m.mold)}
         />
         <Select
           label="Part no."
           value={draft.part}
           onChange={set('part')}
           allLabel="All parts"
-          options={MACHINES.map((m) => ({ value: partNoFor(m), label: partNoFor(m) }))}
+          options={grouped(partNoFor)}
         />
         <Select
           label="Parameter"

@@ -2,6 +2,7 @@
 import base64
 import binascii
 import re
+from datetime import date
 
 from django.conf import settings
 from django.db import transaction
@@ -441,6 +442,8 @@ def clean_rows(rows):
         if r.get('check') not in ('RANGE', 'EXACT', 'MAX ONLY', 'MIN ONLY', 'TEXT', 'NA'):
             raise Refused(f"{r['code']}: unknown check type {r.get('check')}")
         row = {k: r.get(k) for k in ('code', 'check', 'lower', 'std', 'upper', 'applies')}
+        if params.is_blank(row['std']):  # no standard ("-" or empty): shown, never checked
+            row.update(std=None, lower=None, upper=None)
         check_limits(row)
         out.append(row)
     return out
@@ -453,7 +456,7 @@ def is_number(v):
 def check_limits(r):
     """The limit rules the Excel template states (and the import applies, src/data/recipes.js parseRow)."""
     code, check, lower, std, upper = r['code'], r['check'], r['lower'], r['std'], r['upper']
-    if check == 'NA' or not r.get('applies'):
+    if check == 'NA' or not r.get('applies') or std is None:
         return
     if check == 'TEXT':
         if not isinstance(std, str) or not std.strip():
@@ -492,14 +495,35 @@ def save_draft(recipe, rows, user, note):
         RecipeVersion.objects.create(recipe=recipe, v=(latest.v if latest else 0) + 1, status='draft', rows=rows, note=note, **stamp(user))
 
 
-def next_recipe_id():
-    top = max([int(r[2:]) for r in Recipe.objects.values_list('id', flat=True) if r[2:].isdigit()] or [0])
-    return f'R-{top + 1:03d}'
+def link_mold(machine_id, mold_no, part_no):
+    """A recipe is the link: a machine runs many molds and parts, and a mold / part runs on many
+    machines. A mold that lists its machines gets this one added; a mold that makes no part yet
+    gets this part. A mold not in the master is left alone."""
+    mold = Mold.objects.filter(no=mold_no).first()
+    if not mold:
+        return
+    changed = []
+    if mold.machines and machine_id not in mold.machines:
+        mold.machines = [*mold.machines, machine_id]
+        changed.append('machines')
+    if part_no and not mold.part_no:
+        mold.part_no = part_no
+        changed.append('part_no')
+    if changed:
+        mold.save(update_fields=changed)
 
 
-@api_view(['POST'])
+next_recipe_id = logic.next_recipe_id
+
+
+@api_view(['GET', 'POST'])
 def recipes(request):
-    """New recipe for a Machine + Part + Mold, as draft v1 — or a draft on the one that exists (copy)."""
+    """GET: every recipe as it is now (the page refreshes its list; the bridge makes and approves
+    recipes meanwhile). POST: new recipe for a Machine + Part + Mold, as draft v1 — or a draft on the
+    one that exists (copy)."""
+    if request.method == 'GET':
+        logic.auto_approve_all()  # drafts without standards need no admin
+        return ok([r.to_dict() for r in Recipe.objects.prefetch_related('versions')])
     require(request.user, 'parameters')
     d = request.data
     combo = {'machine_id': d.get('machineId'), 'part_no': d.get('partNo'), 'mold': d.get('mold')}
@@ -515,7 +539,47 @@ def recipes(request):
             rid = wanted if wanted and not Recipe.objects.filter(id=wanted).exists() else next_recipe_id()
             recipe = Recipe.objects.create(id=rid, **combo)
             RecipeVersion.objects.create(recipe=recipe, v=1, status='draft', rows=rows, note=d.get('note', ''), **stamp(request.user))
+        link_mold(combo['machine_id'], combo['mold'], combo['part_no'])
+        logic.auto_approve(recipe)  # without standards: no admin needed
     return ok(recipe_or_404(recipe.id).to_dict(), 201)
+
+
+@api_view(['PUT', 'DELETE'])
+def recipe(request, recipe_id):
+    """PUT {machineId, partNo, mold}: move the recipe to another Machine + Part + Mold.
+    DELETE: remove the recipe with all its versions; its machine's sheets then show the default
+    standards (recorded values and deviations stay). A recipe with an approved
+    (active) version can only be changed or deleted by an admin."""
+    require(request.user, 'parameters')
+    recipe = recipe_or_404(recipe_id)
+    if recipe.versions.filter(status='active').exists():
+        require_admin(request.user)
+    combo = f'{recipe.machine_id} · {recipe.part_no} · {recipe.mold}'
+    if request.method == 'DELETE':
+        with transaction.atomic():
+            audit(request.user, 'Parameter master', f'Deleted recipe {recipe.id} ({combo}) with {recipe.versions.count()} version(s)')
+            recipe.delete()
+        return ok()
+    d = request.data
+    new = {'machine_id': str(d.get('machineId') or '').strip(), 'part_no': str(d.get('partNo') or '').strip(), 'mold': str(d.get('mold') or '').strip()}
+    if not all(new.values()):
+        raise Refused('Machine, part no. and mold are all needed')
+    if not Machine.objects.filter(id=new['machine_id']).exists():
+        raise Refused(f"{new['machine_id']} is not in the machine master")
+    if not Mold.objects.filter(no=new['mold']).exists():
+        raise Refused(f"Mold {new['mold']} is not in the mold master. Add the mold first.")
+    if not Part.objects.filter(part_no=new['part_no']).exists():
+        raise Refused(f"Part {new['part_no']} is not in the parts master. Add the part first.")
+    with transaction.atomic():
+        other = Recipe.objects.filter(**new).exclude(id=recipe.id).first()
+        if other:
+            raise Refused(f'{other.id} already covers {new["machine_id"]} · {new["part_no"]} · {new["mold"]}', 409)
+        for k, v in new.items():
+            setattr(recipe, k, v)
+        recipe.save()
+        link_mold(new['machine_id'], new['mold'], new['part_no'])
+        audit(request.user, 'Parameter master', f'Recipe {recipe.id}: {combo} → {new["machine_id"]} · {new["part_no"]} · {new["mold"]}')
+    return ok(recipe_or_404(recipe_id).to_dict())
 
 
 @api_view(['POST'])
@@ -524,6 +588,7 @@ def recipe_draft(request, recipe_id):
     recipe = recipe_or_404(recipe_id)
     with transaction.atomic():
         save_draft(recipe, clean_rows(request.data.get('rows')), request.user, request.data.get('note', ''))
+        logic.auto_approve(recipe)  # without standards: no admin needed
     return ok(recipe_or_404(recipe_id).to_dict())
 
 
@@ -534,12 +599,42 @@ def recipe_approve(request, recipe_id):
     draft = recipe.versions.filter(status='draft').first()
     if not draft:
         raise Refused('There is no draft to approve')
-    today = timezone.localdate()
     with transaction.atomic():
-        recipe.versions.filter(status='active').update(status='archived')
-        draft.status, draft.approved_by, draft.approved_at, draft.effective_from = 'active', request.user.username.lower(), today, today
-        draft.save()
+        approve(recipe, draft, request.user)
     return ok(recipe_or_404(recipe_id).to_dict())
+
+
+def approve(recipe, draft, user):
+    """The draft becomes the active version; the one before is archived."""
+    today = timezone.localdate()
+    recipe.versions.filter(status='active').update(status='archived')
+    draft.status, draft.approved_by, draft.approved_at, draft.effective_from = 'active', user.username.lower(), today, today
+    draft.save()
+
+
+@api_view(['POST'])
+def recipes_approve(request):
+    """{ ids: [...] }: approve the draft of each of these recipes at once (admins only), in one
+    transaction. A recipe with no draft any more (approved meanwhile, e.g. automatically for what the
+    machine reports) is skipped, not an error; one that doesn't exist refuses the whole batch.
+    Returns { approved: [ids], skipped: [ids], recipes: [every picked recipe as it is now] }."""
+    require_admin(request.user)
+    ids = request.data.get('ids')
+    if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
+        raise Refused('Pick the recipes to approve')
+    ids = list(dict.fromkeys(ids))
+    with transaction.atomic():
+        found = {r.id: r for r in Recipe.objects.filter(id__in=ids).prefetch_related('versions')}
+        missing = [i for i in ids if i not in found]
+        if missing:
+            raise Refused(f'No recipe {", ".join(missing)}', 404)
+        drafts = {i: next((v for v in found[i].versions.all() if v.status == 'draft'), None) for i in ids}
+        approved = [i for i in ids if drafts[i]]
+        for i in approved:
+            approve(found[i], drafts[i], request.user)
+        if approved:
+            audit(request.user, 'Parameter master', f'Batch approval of {len(approved)} recipe(s): ' + ', '.join(f'{i} v{drafts[i].v}' for i in approved))
+    return ok({'approved': approved, 'skipped': [i for i in ids if not drafts[i]], 'recipes': [recipe_or_404(i).to_dict() for i in ids]})
 
 
 @api_view(['POST'])
@@ -585,4 +680,13 @@ def audit_trail(request):
         return ok(None, 201)
     require(request.user, 'audit')
     limit = whole_number(request.query_params.get('limit'), 'limit', 500, 0, 5000)
-    return ok([a.to_dict() for a in AuditEntry.objects.all()[:limit]])
+    entries = AuditEntry.objects.all()
+    # ?from=YYYY-MM-DD&to=YYYY-MM-DD: plant-local days, both included.
+    for name, lookup in (('from', 'at__date__gte'), ('to', 'at__date__lte')):
+        value = request.query_params.get(name)
+        if value:
+            try:
+                entries = entries.filter(**{lookup: date.fromisoformat(value)})
+            except ValueError:
+                raise Refused(f'“{name}” must be a date (YYYY-MM-DD)')
+    return ok([a.to_dict() for a in entries[:limit]])

@@ -16,58 +16,67 @@ def _d(base, **kw):
     return {**base, **kw}
 
 
+# Name, unit, default check type and decimals only. No standard numbers: standards come only
+# from the recipes people enter (an empty or "-" standard = shown, never checked).
 # fmt: off
 PARAM_DEFS = [
-    _d(T, key='nozzle', code='TMP_NOZ', label='Nozzle temperature', check='RANGE', std=255, tol=5),
-    _d(T, key='zone1', code='TMP_Z1', label='Zone 1 temperature', check='RANGE', std=255, tol=5),
-    _d(T, key='zone2', code='TMP_Z2', label='Zone 2 temperature', check='RANGE', std=250, tol=5),
-    _d(T, key='zone3', code='TMP_Z3', label='Zone 3 temperature', check='RANGE', std=245, tol=5),
-    _d(T, key='throat', code='TMP_HTH', label='Hopper throat temp', check='RANGE', std=55, tol=10),
+    _d(T, key='nozzle', code='TMP_NOZ', label='Nozzle temperature', check='RANGE'),
+    _d(T, key='zone1', code='TMP_Z1', label='Zone 1 temperature', check='RANGE'),
+    _d(T, key='zone2', code='TMP_Z2', label='Zone 2 temperature', check='RANGE'),
+    _d(T, key='zone3', code='TMP_Z3', label='Zone 3 temperature', check='RANGE'),
+    _d(T, key='throat', code='TMP_HTH', label='Hopper throat temp', check='RANGE'),
     _d(T, key='hrtc1', code='TMP_HRTC1', label='HRTC temperature zone-1', check='NA'),
     _d(T, key='hrtc2', code='TMP_HRTC2', label='HRTC temperature zone-2', check='NA'),
     _d(T, key='hrtc3', code='TMP_HRTC3', label='HRTC temperature zone-3', check='NA'),
     _d(T, key='hrtc4', code='TMP_HRTC4', label='HRTC temperature zone-4', check='NA'),
-    _d(T, key='mtc', code='TMP_MTC', label='MTC temperature', check='RANGE', std=60, tol=5),
-    _d(T, key='mold', code='TMP_MOLD', label='Mold temperature', check='RANGE', std=60, tol=5),
-    _d(T, key='dryer', code='TMP_DRY', label='Hopper dryer temp', check='RANGE', std=140, tol=10),
+    _d(T, key='mtc', code='TMP_MTC', label='MTC temperature', check='RANGE'),
+    _d(T, key='mold', code='TMP_MOLD', label='Mold temperature', check='RANGE'),
+    _d(T, key='dryer', code='TMP_DRY', label='Hopper dryer temp', check='RANGE'),
 
-    _d(I, key='injVel1', code='INJ_VEL1', label='Inject velocity 1', unit='mm/s', check='EXACT', std=60),
+    _d(I, key='injVel1', code='INJ_VEL1', label='Inject velocity 1', unit='mm/s', check='EXACT'),
     _d(I, key='injSwitch1', code='INJ_SWPOS1', label='Inject switch position 1', unit='mm', check='NA'),
     _d(I, key='injVel2', code='INJ_VEL2', label='Inject velocity 2', unit='mm/s', check='NA'),
-    _d(I, key='maxInjPress', code='INJ_MAXPRS', label='Max inject pressure', unit='MPa', check='EXACT', std=150),
-    _d(I, key='transfer', code='INJ_POSTR', label='Position transfer', unit='mm', check='EXACT', std=6),
-    _d(I, key='hrMode', code='INJ_HRMODE', label='HR mode', unit='', check='TEXT', std='STD'),
-    _d(I, key='hold1', code='INJ_HOLDP1', label='Hold pressure 1', unit='MPa', check='EXACT', std=55),
-    _d(I, key='holdTime1', code='INJ_HOLDT1', label='Hold time 1', unit='s', check='EXACT', std=3),
-    _d(I, key='back', code='INJ_BACKP', label='Back pressure', unit='MPa', check='EXACT', std=10),
-    _d(I, key='rotation', code='INJ_ROT', label='Rotation', unit='min⁻¹', check='EXACT', std=120),
-    _d(I, key='shotSize', code='INJ_SHOT', label='Shot size', unit='mm', check='EXACT', std=39.8, step=0.4),
-    _d(I, key='decompDist', code='INJ_DECD', label='Decompression distance', unit='mm', check='EXACT', std=5),
-    _d(I, key='decompVel', code='INJ_DECV', label='Decompression velocity', unit='mm/s', check='EXACT', std=5),
-    _d(I, key='cooling', code='INJ_COOLT', label='Cooling time', unit='s', check='EXACT', std=18),
+    _d(I, key='maxInjPress', code='INJ_MAXPRS', label='Max inject pressure', unit='MPa', check='EXACT'),
+    _d(I, key='transfer', code='INJ_POSTR', label='Position transfer', unit='mm', check='EXACT'),
+    _d(I, key='hrMode', code='INJ_HRMODE', label='HR mode', unit='', check='TEXT'),
+    _d(I, key='hold1', code='INJ_HOLDP1', label='Hold pressure 1', unit='MPa', check='EXACT'),
+    _d(I, key='holdTime1', code='INJ_HOLDT1', label='Hold time 1', unit='s', check='EXACT'),
+    _d(I, key='back', code='INJ_BACKP', label='Back pressure', unit='MPa', check='EXACT'),
+    _d(I, key='rotation', code='INJ_ROT', label='Rotation', unit='min⁻¹', check='EXACT'),
+    _d(I, key='shotSize', code='INJ_SHOT', label='Shot size', unit='mm', check='EXACT'),
+    _d(I, key='decompDist', code='INJ_DECD', label='Decompression distance', unit='mm', check='EXACT'),
+    _d(I, key='decompVel', code='INJ_DECV', label='Decompression velocity', unit='mm/s', check='EXACT'),
+    _d(I, key='cooling', code='INJ_COOLT', label='Cooling time', unit='s', check='EXACT'),
 
-    _d(M, key='cycle', code='MON_CYCLE', label='Total cycle time', unit='s', check='MAX ONLY', std=26.15, tolUp=1, step=0.5),
-    _d(M, key='cushion', code='MON_CUSH', label='Cushion (actual)', unit='mm', check='RANGE', std=3.7, tol=1, step=0.3),
-    _d(M, key='injection', code='MON_INJT', label='Injection time', unit='s', check='RANGE', std=0.668, tol=0.05, step=0.02),
-    _d(M, key='peakPressure', code='MON_PEAKP', label='Peak pressure', unit='MPa', check='RANGE', std=115, tol=20, step=5),
-    _d(M, key='recovery', code='MON_RCVT', label='Recovery time', unit='s', check='RANGE', std=5.2, tol=3, step=0.5),
+    _d(M, key='cycle', code='MON_CYCLE', label='Total cycle time', unit='s', check='MAX ONLY'),
+    # The machine's own monitor tolerances (FANUCMoldingParameters.ProcessMonitor) around each actual.
+    _d(M, key='cushionUpper', code='MON_CUSH_UT', label='Cushion upper tol set value', unit='mm', check='EXACT'),
+    _d(M, key='cushion', code='MON_CUSH', label='Cushion (actual)', unit='mm', check='RANGE'),
+    _d(M, key='cushionLower', code='MON_CUSH_LT', label='Cushion lower tol set value', unit='mm', check='EXACT'),
+    _d(M, key='injectionUpper', code='MON_INJT_UT', label='Injection time upper tol set value', unit='s', check='EXACT'),
+    _d(M, key='injection', code='MON_INJT', label='Injection time', unit='s', check='RANGE'),
+    _d(M, key='injectionLower', code='MON_INJT_LT', label='Injection time lower tol set value', unit='s', check='EXACT'),
+    _d(M, key='peakPressureUpper', code='MON_PEAKP_UT', label='Peak pressure upper tol set value', unit='MPa', check='EXACT'),
+    _d(M, key='peakPressure', code='MON_PEAKP', label='Peak pressure', unit='MPa', check='RANGE'),
+    _d(M, key='peakPressureLower', code='MON_PEAKP_LT', label='Peak pressure lower tol set value', unit='MPa', check='EXACT'),
+    _d(M, key='recoveryUpper', code='MON_RCVT_UT', label='Recovery time upper tol set value', unit='s', check='EXACT'),
+    _d(M, key='recovery', code='MON_RCVT', label='Recovery time', unit='s', check='RANGE'),
+    _d(M, key='recoveryLower', code='MON_RCVT_LT', label='Recovery time lower tol set value', unit='s', check='EXACT'),
 ]
+MONITOR_TOLERANCE_CODES = ['MON_CUSH_UT', 'MON_CUSH_LT', 'MON_INJT_UT', 'MON_INJT_LT',
+                           'MON_PEAKP_UT', 'MON_PEAKP_LT', 'MON_RCVT_UT', 'MON_RCVT_LT']
 # fmt: on
 DEF_BY_CODE = {p['code']: p for p in PARAM_DEFS}
 
 
-def _stage_std(first, step_by, low):
-    return lambda i: max(low, first - step_by * (i - 1))
-
-
 # Zones and profile stages come in numbered sets; a recipe chooses how many (1 … max).
 SERIES = [
-    ('zone', 12, lambda i: _d(T, key=f'zone{i}', code=f'TMP_Z{i}', label=f'Zone {i} temperature', check='RANGE', std=_stage_std(255, 5, 200)(i), tol=5)),
+    ('zone', 12, lambda i: _d(T, key=f'zone{i}', code=f'TMP_Z{i}', label=f'Zone {i} temperature', check='RANGE')),
     ('hrtc', 24, lambda i: _d(T, key=f'hrtc{i}', code=f'TMP_HRTC{i}', label=f'HRTC temperature zone-{i}', check='NA')),
-    ('injVel', 10, lambda i: _d(I, key=f'injVel{i}', code=f'INJ_VEL{i}', label=f'Inject velocity {i}', unit='mm/s', check='EXACT' if i == 1 else 'NA', std=60)),
+    ('injVel', 10, lambda i: _d(I, key=f'injVel{i}', code=f'INJ_VEL{i}', label=f'Inject velocity {i}', unit='mm/s', check='EXACT' if i == 1 else 'NA')),
     ('injSwitch', 10, lambda i: _d(I, key=f'injSwitch{i}', code=f'INJ_SWPOS{i}', label=f'Inject switch position {i}', unit='mm', check='NA')),
-    ('hold', 10, lambda i: _d(I, key=f'hold{i}', code=f'INJ_HOLDP{i}', label=f'Hold pressure {i}', unit='MPa', check='EXACT', std=_stage_std(55, 5, 10)(i))),
-    ('holdTime', 10, lambda i: _d(I, key=f'holdTime{i}', code=f'INJ_HOLDT{i}', label=f'Hold time {i}', unit='s', check='EXACT', std=3)),
+    ('hold', 10, lambda i: _d(I, key=f'hold{i}', code=f'INJ_HOLDP{i}', label=f'Hold pressure {i}', unit='MPa', check='EXACT')),
+    ('holdTime', 10, lambda i: _d(I, key=f'holdTime{i}', code=f'INJ_HOLDT{i}', label=f'Hold time {i}', unit='s', check='EXACT')),
 ]
 
 
@@ -141,23 +150,18 @@ def num_text(n):
 
 # ---------- Recipe rows ----------
 
-MACHINE_KEYS = {'peakPressure': 'peak_pressure'}
+def is_blank(std):
+    """No standard entered: empty, or "-" as people write it on the paper sheet."""
+    return std is None or (isinstance(std, str) and std.strip() in ('', '-', '—'))
 
 
 def default_row(d, machine=None):
+    """A parameter as a new recipe starts: fitted or not as usual, but with no standard. Standards
+    are only what people enter in the Parameter Master; nothing is made up."""
     code = d['code']
     if d['check'] == 'NA':
         return {'code': code, 'check': 'NA', 'lower': None, 'std': None, 'upper': None, 'applies': False}
-    if d['check'] == 'TEXT':
-        return {'code': code, 'check': 'TEXT', 'lower': d['std'], 'std': d['std'], 'upper': d['std'], 'applies': True}
-    live = getattr(machine, MACHINE_KEYS.get(d['key'], d['key']), None) if machine and d['group'] == 'MONITOR' else None
-    std = live or d['std']
-    dd = max(decimals(std), decimals(d.get('tol', d.get('tolUp', 0))))
-    if d['check'] == 'EXACT':
-        return {'code': code, 'check': 'EXACT', 'lower': std, 'std': std, 'upper': std, 'applies': True}
-    if d['check'] == 'MAX ONLY':
-        return {'code': code, 'check': 'MAX ONLY', 'lower': None, 'std': std, 'upper': fix(std + d['tolUp'], dd), 'applies': True}
-    return {'code': code, 'check': 'RANGE', 'lower': fix(std - d['tol'], dd), 'std': std, 'upper': fix(std + d['tol'], dd), 'applies': True}
+    return {'code': code, 'check': d['check'], 'lower': None, 'std': None, 'upper': None, 'applies': True}
 
 
 def default_rows(machine=None, counts=None):
@@ -169,9 +173,12 @@ def default_rows(machine=None, counts=None):
 
 def resolve(d, r):
     """A recipe row → limits and display digits for the log. `na` rows aren't fitted; `text` rows hold a mode."""
-    base = {'key': d['key'], 'code': d['code'], 'label': d['label'], 'unit': d.get('unit', ''), 'group': d['group'], 'step': d.get('step')}
+    base = {'key': d['key'], 'code': d['code'], 'label': d['label'], 'unit': d.get('unit', ''), 'group': d['group']}
     if not r or not r.get('applies') or r.get('check') == 'NA':
         return {**base, 'na': True}
+    if is_blank(r.get('std')):
+        # No standard: the reading is shown as it is and never checked.
+        return {**base, 'free': True, 'digits': d.get('digits'), **({'text': ''} if r['check'] == 'TEXT' else {})}
     if r['check'] == 'TEXT':
         return {**base, 'text': str(r['std'])}
     std, lower, upper = r['std'], r.get('lower'), r.get('upper')
@@ -220,4 +227,6 @@ def format_reading(row, value):
         return 'NA'
     if value is None:
         return ''
-    return to_fixed(value, row['digits']) if isinstance(value, (int, float)) else str(value)
+    if not isinstance(value, (int, float)):
+        return str(value)
+    return num_text(value) if row.get('digits') is None else to_fixed(value, row['digits'])

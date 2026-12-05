@@ -140,16 +140,12 @@ export default function DeviationReview({ deviation: d, row, machine, date, user
 
         <dl className="review__values">
           <div>
-            <dt className="mono">Lower limit</dt>
-            <dd className="mono">{value(row.lower)}</dd>
-          </div>
-          <div>
             <dt className="mono">Standard value</dt>
             <dd className="mono">{value(row.std)}</dd>
           </div>
           <div>
-            <dt className="mono">Upper limit</dt>
-            <dd className="mono">{value(row.upper)}</dd>
+            <dt className="mono">Tolerance</dt>
+            <dd className="mono">{row.tolText ?? '—'}</dd>
           </div>
           <div className={`is-actual is-${kind}`}>
             <dt className="mono">Actual value</dt>

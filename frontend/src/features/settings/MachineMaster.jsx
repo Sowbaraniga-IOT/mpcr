@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Field, Panel, ReadOnlyNote, Toggle } from './ui.jsx'
 import ImportDialog from './ImportDialog.jsx'
 import LogDialog from '../../components/LogDialog.jsx'
+import Dropdown from '../../components/Dropdown.jsx'
 import MachineIllustration from '../../components/MachineIllustration.jsx'
 import { UploadIcon } from '../dashboard/MachineCard.jsx'
 import { downloadMachineTemplate, readWorkbook } from './excel.js'
@@ -598,31 +599,29 @@ export default function MachineMaster({ user, canEdit, onChange, onOpenRecipe, o
         <div className="spanel__row">
           <Field label="Current mold" error={errors.mold}>
             {(id) => (
-              <select id={id} value={editing.mold} disabled={!canEdit} onChange={(e) => pickMold(e.target.value)}>
-                <option value="">— No mold mounted —</option>
-                {allowedMolds.map((m) => (
-                  <option key={m.no} value={m.no}>
-                    {m.no} · {m.description}
-                  </option>
-                ))}
-              </select>
+              <Dropdown
+                id={id}
+                className="sinput"
+                value={editing.mold}
+                disabled={!canEdit}
+                onChange={pickMold}
+                options={[
+                  { value: '', label: '— No mold mounted —' },
+                  ...allowedMolds.map((m) => ({ value: m.no, label: m.no, hint: m.description || '' })),
+                ]}
+              />
             )}
           </Field>
           <Field label="Part no.">
             {(id) => (
-              <select
+              <Dropdown
                 id={id}
+                className="sinput"
                 value={editing.partNo}
                 disabled={!canEdit}
-                onChange={(e) => set('partNo')(e.target.value)}
-              >
-                <option value="">— None —</option>
-                {PARTS.map((p) => (
-                  <option key={p.partNo} value={p.partNo}>
-                    {p.partNo}
-                  </option>
-                ))}
-              </select>
+                onChange={set('partNo')}
+                options={[{ value: '', label: '— None —' }, ...PARTS.map((p) => ({ value: p.partNo, label: p.partNo, hint: p.partName || '' }))]}
+              />
             )}
           </Field>
         </div>

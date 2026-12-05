@@ -112,6 +112,17 @@ class LogsTests(PlantTestCase):
         admin.raise_request_exception = False
         self.assertEqual(admin.get('/api/audit/?limit=abc').status_code, 400)
         self.assertEqual(admin.get('/api/audit/?limit=-5').status_code, 200)
+        # ?from / ?to pick days (both included); a bad date is refused
+        from datetime import timedelta
+        from django.utils import timezone
+        from ..models import AuditEntry
+        AuditEntry.objects.create(by='X', area='Machine master', text='old one')
+        AuditEntry.objects.filter(text='old one').update(at=timezone.now() - timedelta(days=10))
+        day = (timezone.localdate() - timedelta(days=10)).isoformat()
+        texts = [e['text'] for e in admin.get(f'/api/audit/?from={day}&to={day}').json()]
+        self.assertEqual(texts, ['old one'])
+        self.assertNotIn('old one', [e['text'] for e in admin.get(f'/api/audit/?from={timezone.localdate().isoformat()}').json()])
+        self.assertEqual(admin.get('/api/audit/?from=yesterday').status_code, 400)
 
     # ---------- When a reading may be saved (QA API-05 / API-06) ----------
 

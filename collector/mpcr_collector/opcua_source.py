@@ -16,7 +16,9 @@ from asyncua.common.events import where_clause_from_evtype
 
 from . import NAME
 from .nodes import (BROWSE_DEPTH, BROWSE_LIMIT, BROWSE_ROOTS, BROWSE_SKIP, EVENT, EVENT_TYPE, NAME_KEY, TOOL_KEY, VARIABLES,
-                    cycle_event_fields, setpoint_variables)
+                    STEP_NODES, cycle_event_fields, setpoint_variables, step_count, step_count_path, step_variables)
+
+COUNT_GROUP = {step_count_path(g): g for g in STEP_NODES}  # count key → step group
 
 log = logging.getLogger('mpcr_collector.opcua')
 
@@ -140,13 +142,22 @@ class Session:
     def reset(self):
         self.by_nodeid = {}  # node id string → (machine node, key)
         self.state = {m: {'name': None, 'data': {}, 'dirty': False, 'sent': 0.0} for m in self.machine_nodes}
+        self.step_counts = {m: {} for m in self.machine_nodes}  # machine → {group: steps subscribed}
+        self.more_steps = {}  # (machine, group) → new count, waiting to be subscribed
 
     # ---------- subscription callbacks ----------
 
     def datachange_notification(self, node, val, data):
         hit = self.by_nodeid.get(node.nodeid.to_string())
         if hit:
-            self.update(hit[0], {hit[1]: jsonable(val)})
+            machine, key = hit
+            value = jsonable(val)
+            group = COUNT_GROUP.get(key)
+            if group and value is not None:
+                n = step_count(group, value)
+                if n > self.step_counts[machine].get(group, 0):  # a recipe with more steps
+                    self.more_steps[(machine, group)] = n
+            self.update(machine, {key: value})
 
     def event_notification(self, event):
         values = [f.Value for f in event.event_fields]
@@ -226,15 +237,47 @@ class Session:
         except Exception as e:
             log.warning('Session %s: could not load the server\'s data types (%s: %s); structures stay undecoded', self.number, type(e).__name__, e)
 
+    async def read_step_counts(self, c, machine):
+        """{group: step count} of one machine, read from its count nodes (…<group>.Step)."""
+        groups = list(STEP_NODES)
+        values = await asyncio.gather(
+            *(c.get_node(ua.NodeId(f'{machine}.{step_count_path(g)}', self.cfg.namespace)).read_value() for g in groups),
+            return_exceptions=True,
+        )
+        return {g: step_count(g, None if isinstance(v, Exception) else jsonable(v)) for g, v in zip(groups, values)}
+
+    def step_nodes(self, machine, group, count):
+        """{key: NodeId} of one group's step values for steps 1 … count."""
+        skip = set(self.variables.values())  # already subscribed under a short key (injection_velocity_1 …)
+        return {key: ua.NodeId(f'{machine}.{path}', self.cfg.namespace) for key, path in step_variables(group, count, skip).items()}
+
     async def variables_for(self, c, machine):
-        """{key: NodeId} for one machine: the fixed VARIABLES and setpoints, plus whatever the
-        BROWSE_ROOTS folders contain on this machine."""
+        """{key: NodeId} for one machine: the fixed VARIABLES and setpoints, the step values up to
+        the machine's step counts, plus whatever the BROWSE_ROOTS folders contain on it."""
         out = {key: ua.NodeId(f'{machine}.{path}', self.cfg.namespace) for key, path in self.variables.items()}
+        for group, count in (await self.read_step_counts(c, machine)).items():
+            out.update(self.step_nodes(machine, group, count))
+            self.step_counts[machine][group] = count
         known = {n.to_string() for n in out.values()}
         for key, nid in (await discover(c, machine, self.cfg.namespace)).items():
             if nid.to_string() not in known:
                 out[key] = nid
         return out
+
+    async def add_steps(self, c, sub):
+        """Subscribes the step nodes a machine's larger step count needs (see datachange_notification)."""
+        pending, self.more_steps = self.more_steps, {}
+        nodes = []
+        for (machine, group), count in pending.items():
+            for key, nid in self.step_nodes(machine, group, count).items():
+                if nid.to_string() not in self.by_nodeid:
+                    node = c.get_node(nid)
+                    self.by_nodeid[node.nodeid.to_string()] = (machine, key)
+                    nodes.append(node)
+            self.step_counts[machine][group] = count
+            log.info('Session %s: %s %s now has %s steps', self.number, self.state[machine]['name'] or machine, group, count)
+        if nodes:
+            await sub.subscribe_data_change(nodes, sampling_interval=self.cfg.sampling_ms)
 
     async def subscribe(self, c, sub):
         nodes, keys = [], []
@@ -250,7 +293,7 @@ class Session:
         handles = await sub.subscribe_data_change(nodes, sampling_interval=self.cfg.sampling_ms)
         ok = sum(isinstance(h, int) for h in handles)
         missing = sorted({f'{m}.{k}' for (m, k), h in zip(keys, handles) if not isinstance(h, int) and k == NAME_KEY})
-        log.info('Session %s: %s of %s variables subscribed (%s found by browsing steps, zones and monitors)', self.number, ok, len(nodes), found)
+        log.info('Session %s: %s of %s variables subscribed (%s from step counts, zones and monitors)', self.number, ok, len(nodes), found)
         if missing:
             log.warning('Session %s: no UserMachineName node for %s machine(s) (e.g. %s)', self.number, len(missing), missing[0])
         if self.cfg.cycle_events:
@@ -295,6 +338,8 @@ class Session:
                     while True:
                         await asyncio.sleep(self.cfg.publish_ms / 1000)
                         self.flush()
+                        if self.more_steps:
+                            await self.add_steps(c, sub)
                         if time.monotonic() - health >= 15:
                             await asyncio.wait_for(c.get_node(SERVER_TIME).read_value(), 10)
                             health = time.monotonic()
